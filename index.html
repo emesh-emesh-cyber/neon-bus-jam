@@ -147,8 +147,18 @@ function buildCandidate(l,seed){
   for(const d of(dx?'UD':'LR').split('').sort(()=>R()-.5))for(let j=0;j<2&&!ok;j++)ok=put(bx+DV[d][0]*j,by+DV[d][1]*j,d,2+rn(2))}
  const tg=Math.max(4,T-gv);
  for(let t=0;t<900&&vs.length<tg;t++){const r=R(),len=l>=4&&r<Math.min(.12,.03+l*.003)?4:r<.25?3:2;put(rn(cols),rn(rows),D[rn(4)],len)}
+ function balancedColors(count,kColors){
+  const pool=[];
+  for(let i=0;i<count;i++)pool.push(i%kColors);
+  for(let i=pool.length-1;i>0;i--){const j=rn(i+1);[pool[i],pool[j]]=[pool[j],pool[i]]}
+  return pool;
+ }
+ const gItems=[];gs.forEach(g=>g.q.forEach(item=>gItems.push(item)));
+ const gPool=balancedColors(gItems.length,nc);
+ gItems.forEach((item,idx)=>{item.color=gPool[idx]});
+ const vPool=balancedColors(vs.length,nc);
  const sp=l>=5?Math.min(.4,.1+l*.01):0;
- vs=vs.map(v=>mk(v.hx,v.hy,v.dir,v.len,rn(nc),R()<sp));
+ vs=vs.map((v,i)=>mk(v.hx,v.hy,v.dir,v.len,vPool[i],R()<sp));
  const cnt=Array(nc).fill(0);vs.forEach(v=>cnt[v.color]+=v.cap);gs.forEach(g=>g.q.forEach(q=>cnt[q.color]+=CAP[q.len]));
  const queue=[];cnt.forEach((n,c)=>{for(let i=0;i<n;i++)queue.push({c})});
  for(let i=queue.length-1;i>0;i--){const j=rn(i+1);[queue[i],queue[j]]=[queue[j],queue[i]]}
