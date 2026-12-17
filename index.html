@@ -417,7 +417,7 @@ function evictBus(v){
  spark(v.x,v.y,'#3ff',14);tone(660,.12,'triangle',.4);tone(480,.14,'triangle',.4,.08);
  reveal();hud();
 }
-function reveal(){const m=occ();for(const v of S.vs)if(v.st=='grid'&&v.secret&&!scan(v,m).blk){v.secret=false;const c=vctr(v);spark(c[0],c[1],'#fff',8);addScore(4,c[0],c[1]-cs*.5,'#c35bff','+4 ?')}}
+function reveal(){const m=occ();for(const v of S.vs)if(v.st=='grid'&&v.secret&&!scan(v,m).blk){v.secret=false;const c=vctr(v);spark(c[0],c[1],COL[v.color]||'#fff',10);addScore(4,c[0],c[1]-cs*.5,'#c35bff','+4 ?')}}
 function spawnG(){const m=occ();for(const g of S.gs){if(!g.q.length)continue;const[dx,dy]=DV[g.dir];let x=g.x+dx,y=g.y+dy,ok=1;while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(m.has(x+','+y)){ok=0;break}x+=dx;y+=dy}
  if(!ok)continue;const q=g.q.shift();const nw=mk(g.x+dx*q.len,g.y+dy*q.len,g.dir,q.len,q.color,false,g.id);nw.em=0;nw.gx=g.x;nw.gy=g.y;S.vs.push(nw);tone(180,.15,'sawtooth',.3);
  if(!g.q.length&&!g.cleared){g.cleared=true;addScore(6,gx+(g.x+.5)*cs,gy+(g.y+.5)*cs,'#ff9f3b','+6 GARÁŽ')}
@@ -602,10 +602,11 @@ function upd(dt){S.t+=dt;
 /* ---- kreslení ---- */
 function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
 function dv(v,x,y,ang,u,al=1,lab=''){
- const L=v.len*u,w=u*.76,col=COL[v.color];
+ const isSec=!!v.secret;
+ const L=v.len*u,w=u*.76,col=isSec?'#4a5568':COL[v.color];
  cx.save();cx.globalAlpha=al;cx.translate(x,y);cx.rotate(ang);
  cx.fillStyle='#0006';rr(-w*.42+2,-L/2+3,w*.84,L,u*.14);cx.fill();
- cx.fillStyle=col;cx.shadowColor=col;cx.shadowBlur=8;rr(-w*.42,-L/2,w*.84,L,u*.14);cx.fill();cx.shadowBlur=0;
+ cx.fillStyle=col;cx.shadowColor=isSec?'#94a3b8':col;cx.shadowBlur=isSec?4:8;rr(-w*.42,-L/2,w*.84,L,u*.14);cx.fill();cx.shadowBlur=0;
  cx.strokeStyle='#fff5';cx.lineWidth=1.5;rr(-w*.42,-L/2,w*.84,L,u*.14);cx.stroke();
  cx.fillStyle='#101838';rr(-w*.38,-L/2+u*.1,w*.76,u*.26,u*.08);cx.fill();rr(-w*.36,L/2-u*.3,w*.72,u*.18,u*.06);cx.fill();
  const rl=L-u*.9;if(rl>0){cx.fillStyle='#0005';rr(-w*.34,-L/2+u*.42,w*.68,rl,u*.1);cx.fill();cx.fillStyle=col;for(let k=1;k<v.len-1;k++)cx.fillRect(-w*.34,-L/2+u*.42+k*rl/(v.len-1)-1,w*.68,2)}
