@@ -254,16 +254,28 @@ function toggleEvict(){
 function findGridSpot(v){
  const m=occ();
  const free=(x,y)=>x>=0&&y>=0&&x<S.cols&&y<S.rows&&!m.has(x+','+y);
- const dirs=[v.dir,...'UDLR'.split('').filter(d=>d!==v.dir)];
- for(const d of dirs){
+ const clearPath=(hx,hy,d)=>{
   const[ddx,ddy]=DV[d];
-  for(let hy=0;hy<S.rows;hy++){
-   for(let hx=0;hx<S.cols;hx++){
-    let ok=true;
-    for(let k=0;k<v.len;k++){
-     if(!free(hx-ddx*k,hy-ddy*k)){ok=false;break}
+  let x=hx+ddx,y=hy+ddy;
+  while(x>=0&&y>=0&&x<S.cols&&y<S.rows){
+   if(!free(x,y))return false;
+   x+=ddx;y+=ddy;
+  }
+  return true;
+ };
+ const dirs=[v.dir,...'UDLR'.split('').filter(d=>d!==v.dir)];
+ for(const pass of[true,false]){
+  for(const d of dirs){
+   const[ddx,ddy]=DV[d];
+   for(let hy=0;hy<S.rows;hy++){
+    for(let hx=0;hx<S.cols;hx++){
+     let ok=true;
+     for(let k=0;k<v.len;k++){
+      if(!free(hx-ddx*k,hy-ddy*k)){ok=false;break}
+     }
+     if(!ok)continue;
+     if(!pass||clearPath(hx,hy,d))return{hx,hy,dir:d};
     }
-    if(ok)return{hx,hy,dir:d};
    }
   }
  }
