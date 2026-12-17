@@ -24,7 +24,7 @@ button.active{background:#1b5e4a;border-color:#3dff8f;box-shadow:0 0 8px #3dff8f
 #combo{color:#ffd23b;font-weight:bold}
 </style></head><body>
 <div id="hud"><b>NEON BUS JAM</b><span id="info"></span>
-<button id="pv" title="P\u0159edchoz\u00ed \u00farove\u0148">\u25c0</button><button id="ls" title="Seznam \u00farovn\u00ed">\u00darovn\u011b</button><button id="nx" title="Dal\u0161\u00ed \u00farove\u0148">\u25b6</button>
+<button id="pv" title="Předchozí úroveň">◀</button><button id="ls" title="Seznam úrovní">Úrovně</button><button id="nx" title="Další úroveň">▶</button>
 <button id="rs" title="Restart (R)">↻ Restart</button><button id="sh" title="Promíchat frontu (S)">🔀 Promíchat</button>
 <button id="ev" title="Vyklidit stání (E)">🚪 Vyklidit (0)</button>
 <button id="sp" title="Obchod (O)">🛒 Obchod</button>
@@ -207,12 +207,12 @@ function findSolutionWalkthrough(snap,maxSteps=6){
  const startQ=snap.queue.map(p=>p.c);
  const startSlots=[null,null,null,null];
  const startLeft=simStep(snap.cols,snap.rows,startVs,startGs,startSlots,startQ,0);
- if(startLeft>=snap.total)return['P\u0159edn\u00ed vozidla u\u017e mohou vyjet a nabrat cestuj\u00edc\u00ed hned na startu.'];
+ if(startLeft>=snap.total)return['Přední vozidla už mohou vyjet a nabrat cestující hned na startu.'];
  const seen=new Set();
  const queue=[{vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,moves:[]}];
  let explored=0;
- const dirNames={U:'nahoru',D:'dol\u016f',L:'vlevo',R:'vpravo'};
- const colNames=['\u010derven\u00e9','modr\u00e9','zelen\u00e9','\u017elut\u00e9','fialov\u00e9','oran\u017eov\u00e9'];
+ const dirNames={U:'nahoru',D:'dolů',L:'vlevo',R:'vpravo'};
+ const colNames=['červené','modré','zelené','žluté','fialové','oranžové'];
  while(queue.length&&explored<2200){
   explored++;
   const cur=queue.shift();
@@ -239,7 +239,7 @@ function findSolutionWalkthrough(snap,maxSteps=6){
    const nslots=cur.slots.map(s=>s?{...s}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
    const nleft=simStep(snap.cols,snap.rows,nvs,ngs,nslots,nq,cur.left);
-   const label=`${colNames[v.color]||'vozidlo'} (${v.cap} m\u00edst) na [${v.hx+1},${v.hy+1}] ${dirNames[v.dir]||v.dir}`;
+   const label=`${colNames[v.color]||'vozidlo'} (${v.cap} míst) na [${v.hx+1},${v.hy+1}] ${dirNames[v.dir]||v.dir}`;
    if(nleft>=snap.total){
     return [...cur.moves,label].slice(0,maxSteps);
    }
@@ -248,13 +248,13 @@ function findSolutionWalkthrough(snap,maxSteps=6){
    }
   }
  }
- return['Za\u010dn\u011bte uvol\u0148ov\u00e1n\u00edm vozidel, kter\u00e1 maj\u00ed volnou cestu ven a jejich\u017e barva se brzy objevuje v prvn\u00edch 6 m\u00edstech bufferu.'];
+ return['Začněte uvolňováním vozidel, která mají volnou cestu ven a jejichž barva se brzy objevuje v prvních 6 místech bufferu.'];
 }
 function showWalkthrough(){
  if(!S||!save.designs[S.l])return;
  const steps=findSolutionWalkthrough(save.designs[S.l],6);
  const listHtml=steps.map((st,i)=>`<div style="text-align:left;font-size:14px;background:#121b44;border:1px solid #263a88;border-radius:6px;padding:7px 10px;margin:4px 0"><b>${i+1}.</b> ${st}</div>`).join('');
- ov(`<div class="shop"><h3>N\u00e1vod k postupu \u00b7 \u00darove\u0148 ${S.l}</h3><div style="font-size:13px;color:#9bb0e8;text-align:left">Pokus\u016f v tomto rozlo\u017een\u00ed: <b>${save.attempts[S.l]||0}</b> \u00b7 Rozlo\u017een\u00ed z\u016fst\u00e1v\u00e1 stejn\u00e9 a\u017e do v\u00fdhry (nebo 24 h / v\u00fdb\u011bru ze seznamu).</div><div>${listHtml}</div><button class="shop-close" onclick="showStuckOverlay(S.lastStuckReason||'Zablokov\u00e1no')">Zp\u011bt</button></div>`);
+ ov(`<div class="shop"><h3>Návod k postupu · Úroveň ${S.l}</h3><div style="font-size:13px;color:#9bb0e8;text-align:left">Pokusů v tomto rozložení: <b>${save.attempts[S.l]||0}</b> · Rozložení zůstává stejné až do výhry (nebo 24 h / výběru ze seznamu).</div><div>${listHtml}</div><button class="shop-close" onclick="showStuckOverlay(S.lastStuckReason||'Zablokováno')">Zpět</button></div>`);
 }
 function openLevelSelect(){
  if(!S)return;
@@ -265,10 +265,10 @@ function openLevelSelect(){
   const best=save.best[l];
   const att=save.attempts[l]||0;
   const hasSaved=!!save.designs[l];
-  const meta=best?`\u2605 ${best} b.`:(hasSaved?`rozehr\u00e1no (${att}\u00d7)`:'nov\u00e9');
-  items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'\ud83d\udd12'}</small></button>`;
+  const meta=best?`★ ${best} b.`:(hasSaved?`rozehráno (${att}×)`:'nové');
+  items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'🔒'}</small></button>`;
  }
- ov(`<div class="shop" style="max-width:540px"><h3>Seznam \u00farovn\u00ed (v\u00fdb\u011br sestav\u00ed nov\u00e9 rozlo\u017een\u00ed)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov(\'\')">Zav\u0159\u00edt</button></div>`);
+ ov(`<div class="shop" style="max-width:540px"><h3>Seznam úrovní (výběr sestaví nové rozložení)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov('')">Zavřít</button></div>`);
 }
 function selectLevelFromList(l){
  if(l<1||l>save.max)return;
@@ -538,15 +538,15 @@ function showStuckOverlay(reason){
  S.state='stuck';
  S.lastStuckReason=reason;
  const att=save.attempts[S.l]||0;
- const guideBtn=att>=10?'<button onclick="showWalkthrough()">Postup v\u00fdhry ('+att+'. pokus)</button>':'';
- const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozlo\u017een\u00ed: <b>${att}</b>${att<10?' \u00b7 n\u00e1vod postupu se odemkne po 10. pokusu':''}</div>`;
- ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Prom\u00edchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit st\u00e1n\u00ed ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
+ const guideBtn=att>=10?'<button onclick="showWalkthrough()">Postup výhry ('+att+'. pokus)</button>':'';
+ const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozložení: <b>${att}</b>${att<10?' · návod postupu se odemkne po 10. pokusu':''}</div>`;
+ ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Promíchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit stání ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
 }
 function checkWinPossibleAfterBonus(bonusName){
  if(!S||S.state=='won')return;
  if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.st=='leave'||v.st=='returning'))return;
  if(!canStillWinFromCurrentState()){
-  showStuckOverlay(`Ani po pou\u017eit\u00ed bonusu (${bonusName}) u\u017e nelze z aktu\u00e1ln\u00ed pozice vyhr\u00e1t`);
+  showStuckOverlay(`Ani po použití bonusu (${bonusName}) už nelze z aktuální pozice vyhrát`);
  }
 }
 function stuck(){if(S.evictMode||S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
@@ -694,6 +694,6 @@ addEventListener('keydown',e=>{
 addEventListener('resize',()=>S&&lay());
 let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(S){upd(dt);draw()}requestAnimationFrame(loop)}
 load(Math.min(save.lvl,MAXL),{countAttempt:false});
-ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRA\u010cOVAT \u2013 \u00farove\u0148 '+save.lvl:'HR\u00c1T'}</button><button onclick="au();openLevelSelect()">Seznam \u00farovn\u00ed</button>`);
+ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRAČOVAT – úroveň '+save.lvl:'HRÁT'}</button><button onclick="au();openLevelSelect()">Seznam úrovní</button>`);
 requestAnimationFrame(loop);
 </script></body></html>
