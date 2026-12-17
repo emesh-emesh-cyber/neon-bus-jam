@@ -24,7 +24,7 @@ button.active{background:#1b5e4a;border-color:#3dff8f;box-shadow:0 0 8px #3dff8f
 #combo{color:#ffd23b;font-weight:bold}
 </style></head><body>
 <div id="hud"><b>NEON BUS JAM</b><span id="info"></span>
-<button id="pv" title="Předchozí úroveň">◀</button><button id="nx" title="Další úroveň">▶</button>
+<button id="pv" title="P\u0159edchoz\u00ed \u00farove\u0148">\u25c0</button><button id="ls" title="Seznam \u00farovn\u00ed">\u00darovn\u011b</button><button id="nx" title="Dal\u0161\u00ed \u00farove\u0148">\u25b6</button>
 <button id="rs" title="Restart (R)">↻ Restart</button><button id="sh" title="Promíchat frontu (S)">🔀 Promíchat</button>
 <button id="ev" title="Vyklidit stání (E)">🚪 Vyklidit (0)</button>
 <button id="sp" title="Obchod (O)">🛒 Obchod</button>
@@ -36,9 +36,10 @@ const COL=['#ff3b5c','#3ba7ff','#3dff8f','#ffd23b','#c35bff','#ff8a3b'],DV={U:[0
 const BASE_EVICT=160,BASE_VIP=260,BASE_SHUF=110,PRICE_STEP=1.1;
 const MAX_EVICT_OWNED=2,MAX_VIP_OWNED=1;
 let S,W,H,cs,gx,gy,roadH,roadY,bufH,slotH,slotYc,su,yB,yBay,rl,idc=0;
-let save={lvl:1,max:1,pts:0,evictTok:0,vipCard:0,bought:{shuf:0,evict:0,vip:0},best:{}};
-try{const raw=JSON.parse(localStorage.getItem('nbj')||'{}');Object.assign(save,raw);if(!save.best||typeof save.best!='object')save.best={};if(!save.bought||typeof save.bought!='object')save.bought={shuf:0,evict:0,vip:0};save.bought.shuf=Math.max(0,save.bought.shuf|0);save.bought.evict=Math.max(0,save.bought.evict|0);save.bought.vip=Math.max(0,save.bought.vip|0);save.evictTok=Math.min(MAX_EVICT_OWNED,Math.max(0,save.evictTok|0));save.vipCard=Math.min(MAX_VIP_OWNED,Math.max(0,save.vipCard|0))}catch(e){}
-const persist=()=>{try{localStorage.setItem('nbj',JSON.stringify(save))}catch(e){}};
+const DAY_MS=24*60*60*1000;
+let save={lvl:1,max:1,pts:0,evictTok:0,vipCard:0,bought:{shuf:0,evict:0,vip:0},best:{},designs:{},attempts:{},lastSessionAt:0};
+try{const raw=JSON.parse(localStorage.getItem('nbj')||'{}');Object.assign(save,raw);if(!save.best||typeof save.best!='object')save.best={};if(!save.designs||typeof save.designs!='object')save.designs={};if(!save.attempts||typeof save.attempts!='object')save.attempts={};if(!save.bought||typeof save.bought!='object')save.bought={shuf:0,evict:0,vip:0};save.bought.shuf=Math.max(0,save.bought.shuf|0);save.bought.evict=Math.max(0,save.bought.evict|0);save.bought.vip=Math.max(0,save.bought.vip|0);save.evictTok=Math.min(MAX_EVICT_OWNED,Math.max(0,save.evictTok|0));save.vipCard=Math.min(MAX_VIP_OWNED,Math.max(0,save.vipCard|0));save.lastSessionAt=Number(save.lastSessionAt)||0}catch(e){}
+const persist=()=>{try{save.lastSessionAt=Date.now();localStorage.setItem('nbj',JSON.stringify(save))}catch(e){}};
 const itemPrice=(base,count)=>Math.round(base*Math.pow(PRICE_STEP,count));
 const getPrice=kind=>kind==='shuf'?itemPrice(BASE_SHUF,save.bought.shuf):kind==='evict'?itemPrice(BASE_EVICT,save.bought.evict):itemPrice(BASE_VIP,save.bought.vip);
 const norm=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
@@ -163,13 +164,118 @@ function buildCandidate(l,seed){
  const queue=[];cnt.forEach((n,c)=>{for(let i=0;i<n;i++)queue.push({c})});
  for(let i=queue.length-1;i>0;i--){const j=rn(i+1);[queue[i],queue[j]]=[queue[j],queue[i]]}
  return{cols,rows,vs,gs,queue,total:vs.length+gv}}
-function gen(l){
+function snapshotDesign(d){
+ return{
+  cols:d.cols,
+  rows:d.rows,
+  total:d.total,
+  vs:d.vs.map(v=>({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,secret:!!v.secret,gid:v.gid!=null?v.gid:null})),
+  gs:d.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({len:item.len,color:item.color})),cleared:false})),
+  queue:d.queue.map(p=>({c:p.c}))
+ };
+}
+function instantiateDesign(snap){
+ const vs=snap.vs.map(v=>mk(v.hx,v.hy,v.dir,v.len,v.color,!!v.secret,v.gid!=null?v.gid:null));
+ const gs=snap.gs.map((g,idx)=>({id:g.id!=null?g.id:idx,x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({len:item.len,color:item.color})),cleared:false}));
+ const queue=snap.queue.map(p=>({c:p.c}));
+ return{cols:snap.cols,rows:snap.rows,vs,gs,queue,total:snap.total};
+}
+function createFreshDesign(l){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
  for(let attempt=0;attempt<60;attempt++){
   const cand=buildCandidate(l,baseSeed+attempt*104729);
-  if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return cand;
+  if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- return buildCandidate(l,l*7919+13);
+ return snapshotDesign(buildCandidate(l,l*7919+13));
+}
+function getLevelDesign(l,forceNew=false){
+ const now=Date.now();
+ const expired=!save.lastSessionAt||(now-save.lastSessionAt>=DAY_MS);
+ const existing=save.designs[l];
+ if(!forceNew&&existing&&!expired){
+  return instantiateDesign(existing);
+ }
+ const fresh=createFreshDesign(l);
+ save.designs[l]=fresh;
+ if(forceNew||expired)save.attempts[l]=0;
+ persist();
+ return instantiateDesign(fresh);
+}
+function findSolutionWalkthrough(snap,maxSteps=6){
+ const startVs=snap.vs.map((v,idx)=>({idx,hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,secret:!!v.secret,boarded:0,active:true}));
+ const startGs=snap.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+ const startQ=snap.queue.map(p=>p.c);
+ const startSlots=[null,null,null,null];
+ const startLeft=simStep(snap.cols,snap.rows,startVs,startGs,startSlots,startQ,0);
+ if(startLeft>=snap.total)return['P\u0159edn\u00ed vozidla u\u017e mohou vyjet a nabrat cestuj\u00edc\u00ed hned na startu.'];
+ const seen=new Set();
+ const queue=[{vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,moves:[]}];
+ let explored=0;
+ const dirNames={U:'nahoru',D:'dol\u016f',L:'vlevo',R:'vpravo'};
+ const colNames=['\u010derven\u00e9','modr\u00e9','zelen\u00e9','\u017elut\u00e9','fialov\u00e9','oran\u017eov\u00e9'];
+ while(queue.length&&explored<2200){
+  explored++;
+  const cur=queue.shift();
+  if(cur.left>=snap.total){
+   return cur.moves.slice(0,maxSteps);
+  }
+  const key=cur.left+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded:'-').join(',')+'|'+cur.q.join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';')+'|'+cur.gs.map(g=>g.q.length).join(',');
+  if(seen.has(key))continue;
+  seen.add(key);
+  const freeSlot=cur.slots.indexOf(null);
+  if(freeSlot<0)continue;
+  const occ=new Set();
+  for(const v of cur.vs)if(v.active)for(let k=0;k<v.len;k++)occ.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
+  for(const g of cur.gs)occ.add(g.x+','+g.y);
+  for(let idx=0;idx<cur.vs.length;idx++){
+   const v=cur.vs[idx];
+   if(!v.active)continue;
+   const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy,blocked=false;
+   while(x>=0&&y>=0&&x<snap.cols&&y<snap.rows){if(occ.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
+   if(blocked)continue;
+   const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
+   const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   const nq=cur.q.slice();
+   const nslots=cur.slots.map(s=>s?{...s}:null);
+   nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
+   const nleft=simStep(snap.cols,snap.rows,nvs,ngs,nslots,nq,cur.left);
+   const label=`${colNames[v.color]||'vozidlo'} (${v.cap} m\u00edst) na [${v.hx+1},${v.hy+1}] ${dirNames[v.dir]||v.dir}`;
+   if(nleft>=snap.total){
+    return [...cur.moves,label].slice(0,maxSteps);
+   }
+   if(cur.moves.length<18){
+    queue.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:[...cur.moves,label]});
+   }
+  }
+ }
+ return['Za\u010dn\u011bte uvol\u0148ov\u0101n\u00edm vozidel, kter\u00e1 maj\u00ed volnou cestu ven a jejich\u017e barva se brzy objevuje v prvn\u00edch 6 m\u00edstech bufferu.'];
+}
+function showWalkthrough(){
+ if(!S||!save.designs[S.l])return;
+ const steps=findSolutionWalkthrough(save.designs[S.l],6);
+ const listHtml=steps.map((st,i)=>`<div style="text-align:left;font-size:14px;background:#121b44;border:1px solid #263a88;border-radius:6px;padding:7px 10px;margin:4px 0"><b>${i+1}.</b> ${st}</div>`).join('');
+ ov(`<div class="shop"><h3>N\u00e1vod k postupu \u00b7 \u00darove\u0148 ${S.l}</h3><div style="font-size:13px;color:#9bb0e8;text-align:left">Pokus\u016f v tomto rozlo\u017een\u00ed: <b>${save.attempts[S.l]||0}</b> \u00b7 Rozlo\u017een\u00ed z\u016fst\u00e1v\u00e1 stejn\u00e9 a\u017e do v\u00fdhry (nebo 24 h / v\u00fdb\u011bru ze seznamu).</div><div>${listHtml}</div><button class="shop-close" onclick="showStuckOverlay(S.lastStuckReason||'Zablokov\u00e1no')">Zp\u011bt</button></div>`);
+}
+function openLevelSelect(){
+ if(!S)return;
+ S.evictMode=false;hud();
+ let items='';
+ for(let l=1;l<=MAXL;l++){
+  const unlocked=l<=save.max;
+  const best=save.best[l];
+  const att=save.attempts[l]||0;
+  const hasSaved=!!save.designs[l];
+  const meta=best?`\u2605 ${best} b.`:(hasSaved?`rozehr\u00e1no (${att}\u00d7)`:'nov\u00e9');
+  items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'\ud83d\udd12'}</small></button>`;
+ }
+ ov(`<div class="shop" style="max-width:540px"><h3>Seznam \u00farovn\u00ed (v\u00fdb\u011br sestav\u00ed nov\u00e9 rozlo\u017een\u00ed)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov(\'\')">Zav\u0159\u00edt</button></div>`);
+}
+function selectLevelFromList(l){
+ if(l<1||l>save.max)return;
+ load(l,{forceNewDesign:true,countAttempt:true});
+}
+function gen(l){
+ return getLevelDesign(l,false);
 }
 /* ---- rozložení ---- */
 const nSlots=()=>5;
@@ -188,11 +294,17 @@ function vctr(v){const[dx,dy]=DV[v.dir],m=(v.len-1)/2;return[gx+(v.hx-dx*m+.5)*c
 function occ(){const m=new Map();for(const v of S.vs)if(v.st=='grid')for(let k=0;k<v.len;k++)m.set((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k),v);for(const g of S.gs)m.set(g.x+','+g.y,g);return m}
 function scan(v,m){let x=v.hx,y=v.hy,k=0;const[dx,dy]=DV[v.dir];for(;;){x+=dx;y+=dy;k++;if(x<0||y<0||x>=S.cols||y>=S.rows)return{free:k-1,blk:null};const b=m.get(x+','+y);if(b)return{free:k-1,blk:b}}}
 /* ---- stav hry ---- */
-function load(l){
+function load(l,opts={}){
+ const forceNew=!!opts.forceNewDesign;
+ const countAttempt=opts.countAttempt!==false;
  save.lvl=l;
+ const design=getLevelDesign(l,forceNew);
+ if(countAttempt){
+  save.attempts[l]=(save.attempts[l]||0)+1;
+ }
  persist();
  const slots=Array(5).fill(null);
- S=Object.assign(gen(l),{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,sshake:0});
+ S=Object.assign(design,{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',lastStuckReason:'',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,sshake:0});
  lay();reveal();hud();ov('');
 }
 function hud(){
@@ -221,6 +333,7 @@ function openShop(){
   <div class="shop-item"><div><b>Přednostní vyklizení stání</b><small>Max ${MAX_EVICT_OWNED} v držení. Žetonů: <b>${save.evictTok}/${MAX_EVICT_OWNED}</b> · koupeno celkem: ${save.bought.evict}</small></div>
    <button onclick="buyEvict()" ${save.pts<pEvict||!canEvict?'disabled':''}>${canEvict?pEvict+' b.':'MAX'}</button></div>
   <div class="shop-item"><div><b>VIP parkovací karta</b><small>Max ${MAX_VIP_OWNED} karta v držení (VIP jen na 1 kolo). Karet: <b>${save.vipCard}/${MAX_VIP_OWNED}</b> · koupeno celkem: ${save.bought.vip}</small></div>
+   ${save.vipCard>0&&!S.vipUnlocked?'<button onclick="ov(\'\');unlockVip()">Aktivovat</button>':''}
    <button onclick="buyVipCard()" ${save.pts<pVip||!canVip?'disabled':''}>${canVip?pVip+' b.':'MAX'}</button></div>
   ${closeBtn}</div>`);
 }
@@ -241,8 +354,8 @@ function buyShuffle(){
 }
 function unlockVip(){
  if(!S||(S.state!='play'&&S.state!='stuck')||S.vipUnlocked||save.vipCard<=0)return;
- save.vipCard--;S.vipUnlocked=true;S.state='play';persist();
- spark(slotX(4),yBay+cs*.6,'#c35bff',16);tone(587,.12,'triangle',.45);tone(880,.16,'triangle',.45,.08);hud();
+ save.vipCard--;S.vipUnlocked=true;S.state='play';ov('');persist();
+ spark(slotX(4),yBay+cs*.6,'#c35bff',16);tone(587,.12,'triangle',.45);tone(880,.16,'triangle',.45,.08);hud();checkWinPossibleAfterBonus('VIP karta');
 }
 function toggleEvict(){
  if(!S||(S.state!='play'&&S.state!='stuck')||save.evictTok<=0)return;
@@ -334,6 +447,114 @@ function launch(v,_){const[x,y]=vctr(v);v.x=x;v.y=y;let best=null;
  if(!best)return;
  const si=best.i;v.st='moving';v.si=si;S.slots[si]=v;v.pts=best.r.pts;v.J=best.r.J;v.jd=best.r.jd;v.tot=Math.max(1,best.l);v.pd=0;v.spd=0;v.mg=false;v.th=v.jd-v.len*cs/2-cs*.45;v.u=cs;v.turn=0;tone(220,.12,'triangle');reveal()}
 function spark(x,y,c,n=10){for(let i=0;i<n;i++){const a=Math.random()*6.283,s=40+Math.random()*140;S.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.6,c})}}
+function canStillWinFromCurrentState(){
+ if(!S)return true;
+ if(S.left>=S.total)return true;
+ // 1. If any slot is already free (including VIP if unlocked), or any bus is in transit/leaving/returning, player still has active moves
+ if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return true;
+ if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return true;
+ // 2. Check if any occupied slot can currently take a matching passenger from the first 6 buffer positions
+ const front=S.queue.slice(0,6);
+ if(S.slots.some(v=>v&&v.st=='slot'&&v.boarded+v.res<v.cap&&front.some(p=>p.c===v.color)))return true;
+ // 3. If player has shuffles left, check if remaining queue has enough passengers of each color to fill remaining buses/garages
+ if(S.shuf>0&&S.shufUsed<S.shufCap){
+  const need=Array(6).fill(0);
+  for(const v of S.vs){
+   if(v.st=='leave')continue;
+   if(v.st=='slot'||v.st=='full'){
+    const rem=Math.max(0,v.cap-v.boarded-v.res);
+    need[v.color]+=rem;
+   }else{
+    need[v.color]+=v.cap;
+   }
+  }
+  for(const g of S.gs){
+   for(const item of g.q)need[item.color]+=CAP[item.len];
+  }
+  const have=Array(6).fill(0);
+  for(const p of S.queue)have[p.c]++;
+  for(const p of S.walkers)have[p.c]++;
+  for(let c=0;c<6;c++)if(have[c]<need[c])return false;
+  return true;
+ }
+ // 4. Run solver from current live state
+ const gridVs=[];
+ for(const v of S.vs){
+  if(v.st=='grid'){
+   gridVs.push({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,boarded:0,active:true});
+  }
+ }
+ const gsSim=S.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+ const slotsSim=[];
+ for(let i=0;i<5;i++){
+  if(i===4&&!S.vipUnlocked){
+   slotsSim.push({color:-1,cap:1,boarded:0});
+   continue;
+  }
+  const s=S.slots[i];
+  if(!s){
+   slotsSim.push(null);
+  }else if(s.st=='leave'){
+   slotsSim.push(null);
+  }else{
+   const rem=Math.max(1,s.cap-s.boarded);
+   slotsSim.push({color:s.color,cap:rem,boarded:0});
+  }
+ }
+ const qSim=S.queue.map(p=>p.c);
+ for(const p of S.walkers)qSim.unshift(p.c);
+ const remainingTotal=Math.max(0,S.total-S.left);
+ const simLeft=simStep(S.cols,S.rows,gridVs,gsSim,slotsSim,qSim,0);
+ if(simLeft>=remainingTotal)return true;
+ const seen=new Set(),stack=[{vs:gridVs,gs:gsSim,slots:slotsSim,q:qSim,left:simLeft}];
+ let steps=0;
+ while(stack.length&&steps<3000){
+  steps++;
+  const cur=stack.pop();
+  if(cur.left>=remainingTotal)return true;
+  const key=cur.left+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded+'/'+s.cap:'-').join(',')+'|'+cur.q.join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';')+'|'+cur.gs.map(g=>g.q.length).join(',');
+  if(seen.has(key))continue;
+  seen.add(key);
+  const freeSlot=cur.slots.indexOf(null);
+  if(freeSlot<0)continue;
+  const occSet=new Set();
+  for(const v of cur.vs)if(v.active)for(let k=0;k<v.len;k++)occSet.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
+  for(const g of cur.gs)occSet.add(g.x+','+g.y);
+  for(let idx=0;idx<cur.vs.length;idx++){
+   const v=cur.vs[idx];
+   if(!v.active)continue;
+   const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy,blocked=false;
+   while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(occSet.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
+   if(blocked)continue;
+   const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
+   const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   const nq=cur.q.slice();
+   const nslots=cur.slots.map(s=>s?{...s}:null);
+   nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
+   const nleft=simStep(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
+   if(nleft>=remainingTotal)return true;
+   stack.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft});
+  }
+ }
+ return false;
+}
+function showStuckOverlay(reason){
+ S.state='stuck';
+ S.lastStuckReason=reason;
+ const att=save.attempts[S.l]||0;
+ const guideBtn=att>=10?'<button onclick="showWalkthrough()">Postup v\u00fdhry ('+att+'. pokus)</button>':'';
+ const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozlo\u017een\u00ed: <b>${att}</b>${att<10?' \u00b7 n\u00e1vod postupu se odemkne po 10. pokusu':''}</div>`;
+ ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Prom\u00edchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit st\u00e1n\u00ed ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
+}
+
+function checkWinPossibleAfterBonus(bonusName){
+ if(!S||S.state=='won')return;
+ // Wait until any in-flight walkers/moving/returning buses finish before declaring dead-end
+ if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.st=='leave'||v.st=='returning'))return;
+ if(!canStillWinFromCurrentState()){
+  showStuckOverlay(`Ani po pou\u017eit\u00ed bonusu (${bonusName}) u\u017e nelze z aktu\u00e1ln\u00ed pozice vyhr\u00e1t`);
+ }
+}
 function stuck(){if(S.evictMode||S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
 function assist(){return 0}
 function showWinOverlay(){
@@ -347,12 +568,14 @@ function win(){if(S.state!='play')return;S.state='won';
  if(isBest)save.best[S.l]=S.score;
  save.pts+=S.score;
  save.max=Math.max(save.max,Math.min(MAXL,S.l+1));
+ delete save.designs[S.l];
+ delete save.attempts[S.l];
  persist();
  [523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.5,i*.13));
  for(let i=0;i<60;i++)spark(Math.random()*W,H*.3,COL[i%6],1);hud();
  showWinOverlay()}
 function nextL(){load(Math.min(MAXL,S.l+1))}
-function shuf(){if(S.shuf<=0||S.shufUsed>=S.shufCap||S.state=='won')return;S.shuf--;S.shufUsed++;const q=S.queue;for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}S.state='play';S.evictMode=false;ov('');hud();tone(400,.1,'triangle')}
+function shuf(){if(S.shuf<=0||S.shufUsed>=S.shufCap||S.state=='won')return;S.shuf--;S.shufUsed++;const q=S.queue;for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}S.state='play';S.evictMode=false;ov('');hud();tone(400,.1,'triangle');checkWinPossibleAfterBonus('Promíchání fronty')}
 /* ---- update ---- */
 function upd(dt){S.t+=dt;
  if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0){S.combo=0;hud()}}
@@ -365,7 +588,7 @@ function upd(dt){S.t+=dt;
   if(v.st=='slot'||v.st=='full'){const w=S.walkers.some(p=>p.v===v)?1:0;v.door+=(w-v.door)*Math.min(1,dt*8);
    if(v.st=='full'&&v.door<.05&&!w){startLeave(v);S.left++;const dp=v.len===2?3:v.len===3?7:20;addScore(dp,v.x,v.y-su*.6,'#3dff8f','+'+dp);tone(500,.12,'triangle');tone(700,.12,'triangle',.4,.09);hud()}}
   if(v.st=='leave'){drive(v,dt);if(v.pd>2.6*cs&&S.slots[v.si]===v)S.slots[v.si]=null}
-  if(v.st=='returning'){drive(v,dt);if(v.pd>=v.tot){const[tx,ty]=vctr(v);v.st='grid';v.x=tx;v.y=ty;v.ang=ANG[v.dir];v.turn=0;v.u=cs;if(S.slots[v.si]===v)S.slots[v.si]=null;v.si=null;reveal();hud()}}}
+  if(v.st=='returning'){drive(v,dt);if(v.pd>=v.tot){const[tx,ty]=vctr(v);v.st='grid';v.x=tx;v.y=ty;v.ang=ANG[v.dir];v.turn=0;v.u=cs;if(S.slots[v.si]===v)S.slots[v.si]=null;v.si=null;reveal();hud();checkWinPossibleAfterBonus('Vyklidit stání')}}}
  S.vs=S.vs.filter(v=>!(v.st=='leave'&&v.pd>=v.tot));
  updEng();
  S.dt+=dt;if(S.dt>.12){S.dt=0;for(const v of S.slots){if(!v||v.st!='slot'||v.boarded+v.res>=v.cap)continue;
@@ -383,13 +606,7 @@ function upd(dt){S.t+=dt;
  for(const f of S.floats){f.y+=f.vy*dt;f.l-=dt}S.floats=S.floats.filter(f=>f.l>0);
  S.ck+=dt;if(S.ck>.25&&S.state=='play'){S.ck=0;spawnG();reveal();if(S.left>=S.total)win();else if(stuck()&&!assist()){S.state='stuck';ov(`<div>⚠ Zablokováno – žádné stání nemůže nikoho nabrat</div><div>${S.shuf>0?'<button onclick="shuf()">🔀 Promíchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">🚪 Vyklidit stání ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">🎟️ Odemknout VIP ('+save.vipCard+')</button>':''}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">↻ Restart</button></div>`)}}}
 /* ---- kreslení ---- */
-function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
-function dv(v,x,y,a,u,al,lab){
- const L=v.len*u-u*.14,w=u*.78,col=v.secret?'#6a7396':COL[v.color];
- cx.save();cx.translate(x,y);cx.rotate(a);cx.globalAlpha=al;cx.fillStyle='#04060d';
- for(const p of v.len==2?[-.3,.3]:v.len==3?[-.33,.33]:[-.36,0,.36])for(const s of[-1,1])cx.fillRect(s*w/2-u*.07,p*L-u*.13,u*.14,u*.26);
- cx.shadowColor=col;cx.shadowBlur=u*.25;cx.fillStyle=col;rr(-w/2,-L/2,w,L,u*.22);cx.fill();cx.shadowBlur=0;cx.strokeStyle='#fff8';cx.lineWidth=1;cx.stroke();
- cx.fillStyle='#0a1228';rr(-w*.38,-L/2+u*.1,w*.76,u*.26,u*.08);cx.fill();rr(-w*.36,L/2-u*.3,w*.72,u*.18,u*.06);cx.fill();
+function rr(x,y,w,h,r){cx.beginelse if(stuck()&&!assist()){showStuckOverlay('Zablokov\u00e1no \u2013 \u017e\u00e1dn\u00e9 st\u00e1n\u00ed nem\u016f\u017ee nikoho nabrat')}}1228';rr(-w*.38,-L/2+u*.1,w*.76,u*.26,u*.08);cx.fill();rr(-w*.36,L/2-u*.3,w*.72,u*.18,u*.06);cx.fill();
  const rl=L-u*.9;if(rl>0){cx.fillStyle='#0005';rr(-w*.34,-L/2+u*.42,w*.68,rl,u*.1);cx.fill();cx.fillStyle=col;for(let k=1;k<v.len-1;k++)cx.fillRect(-w*.34,-L/2+u*.42+k*rl/(v.len-1)-1,w*.68,2)}
  cx.fillStyle='#fff';cx.fillRect(-w*.42,-L/2,w*.22,u*.07);cx.fillRect(w*.2,-L/2,w*.22,u*.07);cx.fillStyle='#f22';cx.fillRect(-w*.42,L/2-u*.07,w*.22,u*.07);cx.fillRect(w*.2,L/2-u*.07,w*.22,u*.07);
  if(v.turn&&(Math.floor(S.t*7)%2===0)){
@@ -448,8 +665,8 @@ cv.addEventListener('pointerdown',e=>{au();if(!S||S.state!='play')return;const r
   return;
  }
  if(!S.vipUnlocked){
-  const w=slotW(),x0=slotX(4)-w/2;
-  if(px>=x0&&px<=x0+w&&py>=yBay&&py<=yBay+cs*1.2){
+  const w=slotW()+cs*.2,x0=slotX(4)-w/2;
+  if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){
    if(save.vipCard>0)unlockVip();
    else{tone(140,.12,'sawtooth',.35);spark(slotX(4),yBay+cs*.6,'#c35bff',8)}
    return;
@@ -459,7 +676,7 @@ cv.addEventListener('pointerdown',e=>{au();if(!S||S.state!='play')return;const r
  if(!v||!v.cap||v.st!='grid'||v.bump||v.em<1)return;const s=scan(v,m);
  if(s.blk){v.bump={t:0,dist:s.free*cs+cs*.05,blk:s.blk};tone(160,.1,'square',.4);return}
  const si=S.slots.findIndex((s,i)=>s===null&&(i<4||S.vipUnlocked));if(si<0){tone(90,.2,'sawtooth',.5);spark(W/2,bufH+slotH/2,'#f44',12);return}launch(v,si)});
-$('pv').onclick=()=>load(Math.max(1,S.l-1));$('nx').onclick=()=>load(Math.min(save.max,MAXL,S.l+1));$('rs').onclick=()=>load(S.l);$('sh').onclick=shuf;
+$('pv').onclick=()=>load(Math.max(1,S.l-1),{countAttempt:false});$('ls').onclick=openLevelSelect;$('nx').onclick=()=>load(Math.min(save.max,MAXL,S.l+1),{countAttempt:false});$('rs').onclick=()=>load(S.l);$('sh').onclick=shuf;
 $('ev').onclick=toggleEvict;$('sp').onclick=openShop;
 $('mu').onclick=()=>{mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
@@ -475,7 +692,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('resize',()=>S&&lay());
 let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(S){upd(dt);draw()}requestAnimationFrame(loop)}
-load(Math.min(save.lvl,MAXL));
-ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRAČOVAT – úroveň '+save.lvl:'HRÁT'}</button>`);
+load(Math.min(save.lvl,MAXL),{countAttempt:false});
+ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRA\u010cOVAT \u2013 \u00farove\u0148 '+save.lvl:'HR\u00c1T'}</button><button onclick="au();openLevelSelect()">Seznam \u00farovn\u00ed</button>`);
 requestAnimationFrame(loop);
 </script></body></html>
