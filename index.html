@@ -199,10 +199,11 @@ function hud(){
  const best=save.best[S.l]||0;
  const cmb=S.combo>1?` · kombo ×${Math.min(5,S.combo)}`:'';
  const vipTag=S.vipUnlocked?' · VIP otevřeno':'';
- $('info').textContent=`Úr. ${S.l}/${MAXL} · vozidel: ${S.total-S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts}${cmb}${vipTag}`;
+ const evictTag=S.evictMode?' · KLIKNI NA AUTO VE STÁNÍ':'';
+ $('info').textContent=`Úr. ${S.l}/${MAXL} · vozidel: ${S.total-S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts}${cmb}${vipTag}${evictTag}`;
  $('pv').disabled=S.l<=1;$('nx').disabled=S.l>=Math.min(save.max,MAXL);
  $('sh').textContent=`🔀 Promíchat (${S.shuf}/${S.shufCap})`;$('sh').disabled=S.shuf<=0||S.state=='won';
- $('ev').textContent=`🚪 Vyklidit (${save.evictTok})`;$('ev').className=S.evictMode?'active':'';$('ev').disabled=S.state!='play'||save.evictTok<=0;
+ $('ev').textContent=`🚪 Vyklidit (${save.evictTok})`;$('ev').className=S.evictMode?'active':'';$('ev').disabled=(S.state!='play'&&S.state!='stuck')||save.evictTok<=0;
 }
 function ov(h){const o=$('ov');o.innerHTML=h;o.style.display=h?'flex':'none'}
 function openShop(){
@@ -213,7 +214,7 @@ function openShop(){
  const canVip=save.vipCard<MAX_VIP_OWNED;
  const pShuf=getPrice('shuf'),pEvict=getPrice('evict'),pVip=getPrice('vip');
  const nextBtn=(S.state=='won'&&S.l<MAXL)?'<button onclick="nextL()">Další úroveň ▶</button>':'';
- const closeBtn=S.state=='won'?nextBtn+'<button class="shop-close" onclick="showWinOverlay()">Zpět na shrnutí</button>':'<button class="shop-close" onclick="ov(\'\')">Zavřít</button>';
+ const closeBtn=S.state=='won'?nextBtn+'<button class="shop-close" onclick="showWinOverlay()">Zpět na shrnutí</button>':'<button class="shop-close" onclick="ov('')">Zavřít</button>';
  ov(`<div class="shop"><h3>🛒 Obchod (+10% za každý další kus)</h3><div>Dostupné body: <b style="color:#ffd23b">${save.pts}</b></div>
   <div class="shop-item"><div><b>Promíchání fronty</b><small>Max 3 za kolo (v kole: <b>${S.shufUsed+S.shuf}/${S.shufCap}</b>, k použití: <b>${S.shuf}</b> · koupeno celkem: ${save.bought.shuf})</small></div>
    <button onclick="buyShuffle()" ${save.pts<pShuf||!canShuffle?'disabled':''}>${pShuf} b.</button></div>
@@ -244,13 +245,15 @@ function unlockVip(){
  spark(slotX(4),yBay+cs*.6,'#c35bff',16);tone(587,.12,'triangle',.45);tone(880,.16,'triangle',.45,.08);hud();
 }
 function toggleEvict(){
- if(!S||S.state!='play'||save.evictTok<=0)return;
- S.evictMode=!S.evictMode;tone(S.evictMode?520:320,.08,'triangle',.3);hud();
+ if(!S||(S.state!='play'&&S.state!='stuck')||save.evictTok<=0)return;
+ if(S.state==='stuck')S.state='play';
+ S.evictMode=!S.evictMode;
+ tone(S.evictMode?520:320,.08,'triangle',.3);
+ hud();
 }
 function findGridSpot(v){
  const m=occ();
  const free=(x,y)=>x>=0&&y>=0&&x<S.cols&&y<S.rows&&!m.has(x+','+y);
- const[dx,dy]=DV[v.dir];
  const dirs=[v.dir,...'UDLR'.split('').filter(d=>d!==v.dir)];
  for(const d of dirs){
   const[ddx,ddy]=DV[d];
@@ -277,7 +280,7 @@ function evictBus(v){
   hud();
   return;
  }
- save.evictTok--;S.evictMode=false;persist();
+ save.evictTok--;S.evictMode=false;S.state='play';persist();
  for(let i=0;i<v.boarded;i++)S.queue.push({c:v.color});
  for(const p of S.walkers){if(p.v===v){p.done=1;S.queue.push({c:p.c})}}
  v.boarded=0;v.res=0;
@@ -319,7 +322,7 @@ function launch(v,_){const[x,y]=vctr(v);v.x=x;v.y=y;let best=null;
  if(!best)return;
  const si=best.i;v.st='moving';v.si=si;S.slots[si]=v;v.pts=best.r.pts;v.J=best.r.J;v.jd=best.r.jd;v.tot=Math.max(1,best.l);v.pd=0;v.spd=0;v.mg=false;v.th=v.jd-v.len*cs/2-cs*.45;v.u=cs;v.turn=0;tone(220,.12,'triangle');reveal()}
 function spark(x,y,c,n=10){for(let i=0;i<n;i++){const a=Math.random()*6.283,s=40+Math.random()*140;S.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.6,c})}}
-function stuck(){if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
+function stuck(){if(S.evictMode||S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
 function assist(){return 0}
 function showWinOverlay(){
  const isBest=save.best[S.l]===S.score;
@@ -366,7 +369,7 @@ function upd(dt){S.t+=dt;
  S.queue.forEach((p,i)=>{const tx=bx(i),ty=by();if(p.x==null){p.x=bx(16)+qw();p.y=ty}p.x+=(tx-p.x)*Math.min(1,dt*10);p.y+=(ty-p.y)*Math.min(1,dt*10)});
  for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}S.parts=S.parts.filter(p=>p.l>0);
  for(const f of S.floats){f.y+=f.vy*dt;f.l-=dt}S.floats=S.floats.filter(f=>f.l>0);
- S.ck+=dt;if(S.ck>.25&&S.state=='play'){S.ck=0;spawnG();reveal();if(S.left>=S.total)win();else if(stuck()&&!assist()){S.state='stuck';ov(`<div>⚠ Zablokováno – žádné stání nemůže nikoho nabrat</div><div>${S.shuf>0?'<button onclick="shuf()">🔀 Promíchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">🚪 Vyklidit stání ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">🎟️ Odemknout VIP ('+save.vipCard+')</button>':''}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">↻ Restart</button></div>`)}}}
+ S.ck+=dt;if(S.ck>.25&&S.state=='play'){S.ck=0;spawnG();reveal();if(S.left>=S.total)win();else if(stuck()&&!assist()){S.state='stuck';ov(`<div>⚠ Zablokováno – žádné stání nemůže nikoho nabrat</div><div>${S.shuf>0?'<button onclick="shuf()">🔀 Promíchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov('');toggleEvict()">🚪 Vyklidit stání ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov('');unlockVip()">🎟️ Odemknout VIP ('+save.vipCard+')</button>':''}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">↻ Restart</button></div>`)}}}
 /* ---- kreslení ---- */
 function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
 function dv(v,x,y,a,u,al,lab){
@@ -402,7 +405,7 @@ function draw(){
  for(let i=0;i<nSlots();i++){const w=slotW(),x0=slotX(i)-w/2,y0=yBay,h=cs*1.2,isVip=i===4,locked=isVip&&!S.vipUnlocked;
   cx.fillStyle=isVip?(locked?'#140d24':'#1e1142'):'#0c1236';cx.fillRect(x0,y0,w,h);
   cx.strokeStyle=(S.evictMode&&S.slots[i]&&S.slots[i].st=='slot')?'#3dff8f':isVip?(locked?'#c35bff55':'#c35bff'):'#fff9';
-  cx.setLineDash([8,6]);cx.lineWidth=2;cx.beginPath();cx.moveTo(x0,y0+h);cx.lineTo(x0,y0);cx.lineTo(x0+w,y0);cx.lineTo(x0+w,y0+h);cx.stroke();cx.setLineDash([]);
+  cx.setLineDash([8,6]);cx.lineWidth=(S.evictMode&&S.slots[i]&&S.slots[i].st=='slot')?3:2;cx.beginPath();cx.moveTo(x0,y0+h);cx.lineTo(x0,y0);cx.lineTo(x0+w,y0);cx.lineTo(x0+w,y0+h);cx.stroke();cx.setLineDash([]);
   for(let k=0;k<w/12;k++){cx.fillStyle=k%2?'#111':(isVip?(locked?'#553377':'#c35bff'):'#ffd23b');cx.fillRect(x0+k*12,y0,Math.min(12,w-k*12),6)}
   cx.fillStyle=isVip?(locked?'#c35bff88':'#e2a8ff'):'#ffffff55';cx.font='bold 12px system-ui';cx.textAlign='left';
   cx.fillText(isVip?(locked?(save.vipCard>0?'🔒 VIP (klikni · karta)':'🔒 VIP (zamčeno)'):'VIP'):'P'+(i+1),x0+6,y0+h-6)}
@@ -428,7 +431,8 @@ function draw(){
 /* ---- vstup, klávesové zkratky a smyčka ---- */
 cv.addEventListener('pointerdown',e=>{au();if(!S||S.state!='play')return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  if(S.evictMode){
-  for(let i=0;i<S.slots.length;i++){const v=S.slots[i];if(!v||v.st!='slot')continue;const w=slotW(),x0=slotX(i)-w/2;if(px>=x0&&px<=x0+w&&py>=yBay&&py<=yBay+cs*1.2){evictBus(v);return}}
+  for(let i=0;i<S.slots.length;i++){const v=S.slots[i];if(!v||v.st!='slot')continue;const w=slotW()+cs*.2,x0=slotX(i)-w/2;if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){evictBus(v);return}}
+  S.evictMode=false;hud();
   return;
  }
  if(!S.vipUnlocked){
