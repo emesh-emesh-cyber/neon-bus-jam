@@ -201,31 +201,56 @@ function getLevelDesign(l,forceNew=false){
  persist();
  return instantiateDesign(fresh);
 }
-function describeVehInstruction(v,isFirst){
- const colAcc=['červený','modrý','zelený','žlutý','fialový','oranžový'];
- const colNeu=['červené','modré','zelené','žluté','fialové','oranžové'];
- const isBus=v.cap>=12;
- const noun=isBus?(colAcc[v.color]||'barevný')+' autobus':(colNeu[v.color]||'barevné')+' auto';
- const prefix=isFirst?'pošli na nákladku ':'teď tam pošli ';
- return `${prefix}${noun} (${v.cap} míst, řádek ${v.hy+1}, sl. ${v.hx+1})`;
+function formatColorName(c,isBus){
+ const acc=['červený','modrý','zelený','žlutý','fialový','oranžový'];
+ const neu=['červené','modré','zelené','žluté','fialové','oranžové'];
+ return isBus?(acc[c]||'barevný'):(neu[c]||'barevné');
 }
-function findSolutionWalkthrough(snap,maxSteps=6){
- const startVs=snap.vs.map((v,idx)=>({idx,hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,secret:!!v.secret,boarded:0,active:true}));
+function describeVehInstruction(v,isFirst,qBefore,qAfter,boardedNow){
+ const isBus=v.cap>=12;
+ const noun=formatColorName(v.color,isBus)+(isBus?' autobus':' auto');
+ const prefix=isFirst?'pošli na nákladku ':'teď tam pošli ';
+ const dirMap={U:'nahoru',D:'dolů',L:'vlevo',R:'vpravo'};
+ const dTxt=dirMap[v.dir]||v.dir;
+ const extra=[];
+ if(v.secret)extra.push('tajná barva');
+ if(v.gid!=null)extra.push('z garáže');
+ const meta=extra.length?` (${extra.join(', ')})`:'';
+ const gain=(typeof boardedNow==='number'&&boardedNow>0)?` → nabere ${boardedNow} cest.`:'';
+ return `${prefix}${noun}${meta} · řádek ${v.hy+1}, sl. ${v.hx+1} (${dTxt}, ${v.cap} míst)${gain}`;
+}
+function countSlotCapacity(slots){
+ return slots.reduce((sum,s)=>sum+(s?Math.max(0,s.cap-s.boarded):0),0);
+}
+function findSolutionWalkthrough(snap,maxSteps=8){
+ const startVs=snap.vs.map((v,idx)=>({
+  idx,hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,
+  secret:!!v.secret,gid:v.gid!=null?v.gid:null,boarded:0,active:true
+ }));
  const startGs=snap.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
  const startQ=snap.queue.map(p=>p.c);
  const startSlots=[null,null,null,null];
+ const startTotalQ=startQ.length;
  const startLeft=simStep(snap.cols,snap.rows,startVs,startGs,startSlots,startQ,0);
- if(startLeft>=snap.total)return['pošli na nákladku uvolněná vozidla, která už mají volnou cestu'];
+ if(startLeft>=snap.total){
+  return['pošli na nákladku vozidla, která už mají volnou cestu – cestující začnou nastupovat hned'];
+ }
+ // Prioritni prohledavani (A* / best-first): uprednostnuje stavy, kde vic cestujicich nastoupilo
+ // a kde je v bufferu videt barva cekajicich vozidel
  const seen=new Set();
- const queue=[{vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,moves:[]}];
+ const open=[{
+  vs:startVs,gs:startGs,slots:startSlots,q:startQ,
+  left:startLeft,moves:[],score:startLeft*20
+ }];
  let explored=0;
- while(queue.length&&explored<2200){
+ while(open.length&&explored<4500){
   explored++;
-  const cur=queue.shift();
+  open.sort((a,b)=>b.score-a.score||a.moves.length-b.moves.length);
+  const cur=open.shift();
   if(cur.left>=snap.total){
    return cur.moves.slice(0,maxSteps);
   }
-  const key=cur.left+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded:'-').join(',')+'|'+cur.q.join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';')+'|'+cur.gs.map(g=>g.q.length).join(',');
+  const key=cur.left+'|'+cur.q.length+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded:'-').join(',')+'|'+cur.q.slice(0,12).join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';');
   if(seen.has(key))continue;
   seen.add(key);
   const freeSlot=cur.slots.indexOf(null);
@@ -242,25 +267,59 @@ function findSolutionWalkthrough(snap,maxSteps=6){
    const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
    const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
    const nq=cur.q.slice();
+   const qBeforeLen=nq.length;
    const nslots=cur.slots.map(s=>s?{...s}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
    const nleft=simStep(snap.cols,snap.rows,nvs,ngs,nslots,nq,cur.left);
-   const label=describeVehInstruction(v,cur.moves.length===0);
+   const boardedNow=Math.max(0,qBeforeLen-nq.length);
+   const frontMatch=nq.slice(0,6).some(c=>nslots.some(s=>s&&s.color===c&&s.boarded<s.cap))?6:0;
+   const freeCountAfter=nslots.filter(s=>!s).length;
+   const stepScore=nleft*25+(startTotalQ-nq.length)*4+frontMatch+freeCountAfter*2-cur.moves.length*1.5;
+   const label=describeVehInstruction(v,cur.moves.length===0,qBeforeLen,nq.length,boardedNow);
    if(nleft>=snap.total){
     return [...cur.moves,label].slice(0,maxSteps);
    }
-   if(cur.moves.length<18){
-    queue.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:[...cur.moves,label]});
+   if(cur.moves.length<20){
+    open.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:[...cur.moves,label],score:stepScore});
    }
   }
+  if(open.length>600)open.length=600;
  }
- return['pošli na nákladku vozidlo s volnou cestou, jehož barva je brzy vpředu bufferu'];
+ // Fallback: najde alespon prvni uvolnena vozidla, ktera maji volnou cestu a odpovidaji bufferu
+ const occ=new Set();
+ for(const v of snap.vs)for(let k=0;k<v.len;k++)occ.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
+ for(const g of snap.gs)occ.add(g.x+','+g.y);
+ const frontCols=new Set(snap.queue.slice(0,8).map(p=>p.c));
+ const freeVehs=snap.vs.filter(v=>{
+  const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy;
+  while(x>=0&&y>=0&&x<snap.cols&&y<snap.rows){if(occ.has(x+','+y))return false;x+=dx;y+=dy}
+  return true;
+ }).sort((a,b)=>(frontCols.has(b.color)?1:0)-(frontCols.has(a.color)?1:0));
+ if(freeVehs.length){
+  return freeVehs.slice(0,Math.min(maxSteps,freeVehs.length)).map((v,i)=>describeVehInstruction(v,i===0));
+ }
+ return['začni uvolněním vozidel u okraje mřížky, která mají volnou cestu ven'];
+}
+function skipStuckLevel(){
+ if(!S||S.l>=MAXL)return;
+ save.max=Math.max(save.max,Math.min(MAXL,S.l+1));
+ delete save.designs[S.l];
+ delete save.attempts[S.l];
+ persist();
+ load(S.l+1,{countAttempt:false});
+}
+function generateNewLayoutForCurrentLevel(){
+ if(!S)return;
+ getLevelDesign(S.l,true);
+ save.attempts[S.l]=1;
+ persist();
+ load(S.l,{countAttempt:false});
 }
 function showWalkthrough(){
  if(!S||!save.designs[S.l])return;
- const steps=findSolutionWalkthrough(save.designs[S.l],6);
+ const steps=findSolutionWalkthrough(save.designs[S.l],8);
  const listHtml=steps.map((st,i)=>`<div style="text-align:left;font-size:14px;background:#121b44;border:1px solid #263a88;border-radius:6px;padding:7px 10px;margin:4px 0"><b>krok ${i+1}</b> - ${st}</div>`).join('');
- ov(`<div class="shop"><h3>Postup řešení · Úroveň ${S.l}</h3><div style="font-size:13px;color:#9bb0e8;text-align:left">Pokusů v tomto rozložení: <b>${save.attempts[S.l]||0}</b> · Rozložení zůstává stejné až do výhry (nebo 24 h / výběru ze seznamu).</div><div>${listHtml}</div><button class="shop-close" onclick="showStuckOverlay(S.lastStuckReason||'Zablokováno')">Zpět</button></div>`);
+ ov(`<div class="shop"><h3>Postup řešení · Úroveň ${S.l}</h3><div style="font-size:13px;color:#9bb0e8;text-align:left">Pokusů v tomto rozložení: <b>${save.attempts[S.l]||0}</b> · Rozložení zůstává stejné až do výhry (nebo 24 h / výběru ze seznamu).</div><div>${listHtml}</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px"><button onclick="generateNewLayoutForCurrentLevel()">Nové rozložení levelu</button>${S.l<MAXL?'<button onclick="skipStuckLevel()">Přeskočit level ▶</button>':''}</div><button class="shop-close" onclick="showStuckOverlay(S.lastStuckReason||'Zablokováno')">Zpět</button></div>`);
 }
 function openLevelSelect(){
  if(!S)return;
