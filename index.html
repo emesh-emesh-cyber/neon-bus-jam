@@ -61,76 +61,150 @@ function addScore(pts,x,y,col='#3dff8f',txt){
  }
  hud();
 }
+/* ---- rychlé datové struktury pro solver ---- */
+class MaxHeap{
+ constructor(){this.a=[]}
+ get length(){return this.a.length}
+ push(x){
+  const a=this.a;a.push(x);
+  let i=a.length-1;
+  while(i>0){
+   const p=(i-1)>>1;
+   if(a[p].score>=a[i].score)break;
+   const t=a[p];a[p]=a[i];a[i]=t;i=p;
+  }
+ }
+ pop(){
+  const a=this.a;
+  if(!a.length)return null;
+  const top=a[0],last=a.pop();
+  if(a.length){
+   a[0]=last;
+   let i=0,n=a.length;
+   while(true){
+    let l=(i<<1)+1,r=l+1,m=i;
+    if(l<n&&a[l].score>a[m].score)m=l;
+    if(r<n&&a[r].score>a[m].score)m=r;
+    if(m===i)break;
+    const t=a[i];a[i]=a[m];a[m]=t;i=m;
+   }
+  }
+  return top;
+ }
+}
+function buildOccBuf(cols,rows,gridVs,gs){
+ const occ=new Uint8Array(cols*rows);
+ for(let i=0;i<gridVs.length;i++){
+  const v=gridVs[i];
+  if(!v.active)continue;
+  const dx=DV[v.dir][0],dy=DV[v.dir][1];
+  let x=v.hx,y=v.hy;
+  for(let k=0;k<v.len;k++){occ[y*cols+x]=1;x-=dx;y-=dy}
+ }
+ for(let i=0;i<gs.length;i++)occ[gs[i].y*cols+gs[i].x]=1;
+ return occ;
+}
+function isPathFreeFast(cols,rows,occ,sx,sy,dir){
+ const dx=DV[dir][0],dy=DV[dir][1];
+ let x=sx+dx,y=sy+dy;
+ while(x>=0&&y>=0&&x<cols&&y<rows){
+  if(occ[y*cols+x])return false;
+  x+=dx;y+=dy;
+ }
+ return true;
+}
 /* ---- kontrola řešitelnosti a generátor úrovní ---- */
 function mk(hx,hy,dir,len,color,secret,gid=null){return{id:idc++,hx,hy,dir,len,cap:CAP[len],color,secret,gid,boarded:0,res:0,door:0,st:'grid',ang:ANG[dir],bump:null,shake:0,em:1,turn:0}}
-function simStep(cols,rows,gridVs,gs,slots,q,left){
- let changed=true;
+function simStepFast(cols,rows,gridVs,gs,slots,q,left){
+ let changed=true,occ=null;
  while(changed){
   changed=false;
   for(let i=0;i<slots.length;i++){
    const s=slots[i];
-   if(!s)continue;
-   for(let k=0;k<6&&k<q.length;k++){
-    if(s.boarded<s.cap&&q[k]===s.color){q.splice(k,1);s.boarded++;changed=true;break}
+   if(!s||s.color<0)continue;
+   while(s.boarded<s.cap){
+    let found=-1;
+    const lim=q.length<6?q.length:6;
+    for(let k=0;k<lim;k++){
+     if(q[k]===s.color){found=k;break}
+    }
+    if(found<0)break;
+    q.splice(found,1);
+    s.boarded++;
+    changed=true;
    }
-   if(slots[i]&&slots[i].boarded>=slots[i].cap){slots[i]=null;left++;changed=true}
+   if(s.boarded>=s.cap){slots[i]=null;left++;changed=true}
   }
-  const occ=new Set();
-  for(const v of gridVs)if(v.active)for(let k=0;k<v.len;k++)occ.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
-  for(const g of gs)occ.add(g.x+','+g.y);
-  for(const g of gs){
-   if(!g.q.length)continue;
-   const[dx,dy]=DV[g.dir];let x=g.x+dx,y=g.y+dy,free=true;
-   while(x>=0&&y>=0&&x<cols&&y<rows){if(occ.has(x+','+y)){free=false;break}x+=dx;y+=dy}
-   if(free){const nxt=g.q.shift();gridVs.push({hx:g.x+dx*nxt.len,hy:g.y+dy*nxt.len,dir:g.dir,len:nxt.len,cap:CAP[nxt.len],color:nxt.color,boarded:0,active:true});changed=true;break}
+  if(gs.length){
+   if(!occ)occ=buildOccBuf(cols,rows,gridVs,gs);
+   for(let i=0;i<gs.length;i++){
+    const g=gs[i];
+    if(!g.q.length)continue;
+    if(isPathFreeFast(cols,rows,occ,g.x,g.y,g.dir)){
+     const nxt=g.q.shift();
+     const dx=DV[g.dir][0],dy=DV[g.dir][1];
+     const hx=g.x+dx*nxt.len,hy=g.y+dy*nxt.len;
+     gridVs.push({id:-1,hx,hy,dir:g.dir,len:nxt.len,cap:CAP[nxt.len],color:nxt.color,boarded:0,active:true});
+     let x=hx,y=hy;
+     for(let k=0;k<nxt.len;k++){occ[y*cols+x]=1;x-=dx;y-=dy}
+     changed=true;
+     break;
+    }
+   }
   }
  }
  return left;
 }
 function solvable(cols,rows,vsInit,gsInit,queueInit,total){
- const startVs=vsInit.map(v=>({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,boarded:0,active:true}));
- const startGs=gsInit.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+ const startVs=vsInit.map(v=>({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,active:true}));
+ const startGs=gsInit.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(it=>({len:it.len,color:it.color}))}));
  const startQ=queueInit.map(p=>p.c);
  const startSlots=[null,null,null,null];
- const startLeft=simStep(cols,rows,startVs,startGs,startSlots,startQ,0);
+ const startLeft=simStepFast(cols,rows,startVs,startGs,startSlots,startQ,0);
  if(startLeft>=total)return true;
  const seen=new Set();
- const open=[{vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,depth:0,score:startLeft*80}];
+ const open=new MaxHeap();
+ open.push({vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,depth:0,score:startLeft*80});
  let steps=0;
- const MAX_STEPS=9000;
+ const MAX_STEPS=2500;
  while(open.length&&steps<MAX_STEPS){
-  steps++;
-  open.sort((a,b)=>b.score-a.score||a.depth-b.depth);
-  const cur=open.shift();
+  const cur=open.pop();
   if(cur.left>=total)return true;
-  const key=cur.left+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded:'-').join(',')+'|'+cur.q.slice(0,14).join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';')+'|'+cur.gs.map(g=>g.q.length).join(',');
+  let key=cur.left+'|';
+  for(let i=0;i<4;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  key+='|'+cur.q.length+':';
+  const ql=cur.q.length<10?cur.q.length:10;
+  for(let i=0;i<ql;i++)key+=cur.q[i];
+  key+='|';
+  for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
   if(seen.has(key))continue;
   seen.add(key);
+  steps++;
   const freeSlot=cur.slots.indexOf(null);
   if(freeSlot<0)continue;
-  const occ=new Set();
-  for(const v of cur.vs)if(v.active)for(let k=0;k<v.len;k++)occ.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
-  for(const g of cur.gs)occ.add(g.x+','+g.y);
+  const occ=buildOccBuf(cols,rows,cur.vs,cur.gs);
   for(let idx=0;idx<cur.vs.length;idx++){
    const v=cur.vs[idx];
    if(!v.active)continue;
-   const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy,blocked=false;
-   while(x>=0&&y>=0&&x<cols&&y<rows){if(occ.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
-   if(blocked)continue;
-   const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
-   const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   if(!isPathFreeFast(cols,rows,occ,v.hx,v.hy,v.dir))continue;
+   const nvs=cur.vs.map((it,j)=>j===idx?{...it,active:false}:it);
+   const ngs=cur.gs.length?cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.slice()})):[];
    const nq=cur.q.slice();
    const qBefore=nq.length;
-   const nslots=cur.slots.map(s=>s?{...s}:null);
+   const nslots=cur.slots.map(s=>s?{color:s.color,cap:s.cap,boarded:s.boarded}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
-   const nleft=simStep(cols,rows,nvs,ngs,nslots,nq,cur.left);
+   const nleft=simStepFast(cols,rows,nvs,ngs,nslots,nq,cur.left);
    if(nleft>=total)return true;
-   const boardedNow=Math.max(0,qBefore-nq.length);
-   const freeCount=nslots.filter(s=>!s).length;
-   const score=nleft*90+boardedNow*14+freeCount*16-(cur.depth+1)*2;
-   if(cur.depth+1<50)open.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,depth:cur.depth+1,score});
+   const boardedNow=qBefore-nq.length;
+   let freeCount=0;
+   for(let i=0;i<4;i++)if(!nslots[i])freeCount++;
+   if(cur.depth+1<50){
+    open.push({
+     vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,depth:cur.depth+1,
+     score:nleft*90+boardedNow*14+freeCount*16-(cur.depth+1)*2
+    });
+   }
   }
-  if(open.length>1200)open.length=1200;
  }
  return false;
 }
@@ -191,12 +265,11 @@ function instantiateDesign(snap){
 }
 function createFreshDesign(l){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
- for(let attempt=0;attempt<300;attempt++){
+ for(let attempt=0;attempt<80;attempt++){
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- // If complex higher level still didn't pass strict check, try slightly simpler garage/vehicle density until verified
- for(let fallbackAttempt=0;fallbackAttempt<120;fallbackAttempt++){
+ for(let fallbackAttempt=0;fallbackAttempt<40;fallbackAttempt++){
   const cand=buildCandidate(Math.max(1,Math.min(l,6)),baseSeed+999983+fallbackAttempt*131071);
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
@@ -207,10 +280,7 @@ function getLevelDesign(l,forceNew=false){
  const expired=!save.lastSessionAt||(now-save.lastSessionAt>=DAY_MS);
  const existing=save.designs[l];
  if(!forceNew&&existing&&!expired){
-  if(solvable(existing.cols,existing.rows,existing.vs,existing.gs,existing.queue,existing.total)){
-   return instantiateDesign(existing);
-  }
-  delete save.designs[l];
+  return instantiateDesign(existing);
  }
  const fresh=createFreshDesign(l);
  save.designs[l]=fresh;
@@ -246,85 +316,56 @@ function getLiveSimState(){
  for(const p of S.walkers)qSim.unshift(p.c);
  return{gridVs,gsSim,slotsSim,qSim,remainingTotal:Math.max(0,S.total-S.left)};
 }
-function simStepExact(cols,rows,gridVs,gs,slots,q,left){
- let changed=true;
- while(changed){
-  changed=false;
-  for(let i=0;i<slots.length;i++){
-   const s=slots[i];
-   if(!s||s.color<0)continue;
-   while(s.boarded<s.cap){
-    let found=-1;
-    for(let k=0;k<6&&k<q.length;k++){
-     if(q[k]===s.color){found=k;break}
-    }
-    if(found<0)break;
-    q.splice(found,1);
-    s.boarded++;
-    changed=true;
-   }
-   if(s.boarded>=s.cap){slots[i]=null;left++;changed=true}
-  }
-  const occSet=new Set();
-  for(const v of gridVs)if(v.active)for(let k=0;k<v.len;k++)occSet.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
-  for(const g of gs)occSet.add(g.x+','+g.y);
-  for(const g of gs){
-   if(!g.q.length)continue;
-   const[dx,dy]=DV[g.dir];let x=g.x+dx,y=g.y+dy,free=true;
-   while(x>=0&&y>=0&&x<cols&&y<rows){if(occSet.has(x+','+y)){free=false;break}x+=dx;y+=dy}
-   if(free){const nxt=g.q.shift();gridVs.push({id:-(Math.random()*1e9|0),hx:g.x+dx*nxt.len,hy:g.y+dy*nxt.len,dir:g.dir,len:nxt.len,cap:CAP[nxt.len],color:nxt.color,boarded:0,active:true});changed=true;break}
-  }
- }
- return left;
-}
 function solveLiveMoves(){
  if(!S||S.state=='won')return{status:'won',moves:[]};
  const st=getLiveSimState();
- const startLeft=simStepExact(S.cols,S.rows,st.gridVs,st.gsSim,st.slotsSim,st.qSim,0);
+ const startLeft=simStepFast(S.cols,S.rows,st.gridVs,st.gsSim,st.slotsSim,st.qSim,0);
  if(startLeft>=st.remainingTotal)return{status:'auto',moves:[]};
  const seen=new Set();
- const open=[{vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:startLeft,moves:[],score:startLeft*100}];
+ const open=new MaxHeap();
+ open.push({vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:startLeft,moves:[],score:startLeft*100});
  let explored=0;
- const MAX_EXPLORE=18000;
+ const MAX_EXPLORE=4500;
  while(open.length&&explored<MAX_EXPLORE){
-  explored++;
-  open.sort((a,b)=>b.score-a.score||a.moves.length-b.moves.length);
-  const cur=open.shift();
+  const cur=open.pop();
   if(cur.left>=st.remainingTotal)return{status:'solved',moves:cur.moves};
-  const activeKey=cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+':'+v.color).join(';');
-  const slotKey=cur.slots.map(s=>s?s.color+':'+s.boarded+'/'+s.cap:'-').join(',');
-  const garKey=cur.gs.map(g=>g.q.length).join(',');
-  const key=cur.left+'|'+cur.q.length+'|'+slotKey+'|'+cur.q.slice(0,18).join('')+'|'+activeKey+'|'+garKey;
+  let key=cur.left+'|'+cur.q.length+'|';
+  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  key+='|';
+  const ql=cur.q.length<12?cur.q.length:12;
+  for(let i=0;i<ql;i++)key+=cur.q[i];
+  key+='|';
+  for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
   if(seen.has(key))continue;
   seen.add(key);
+  explored++;
   const freeSlot=cur.slots.indexOf(null);
   if(freeSlot<0)continue;
-  const occSet=new Set();
-  for(const v of cur.vs)if(v.active)for(let k=0;k<v.len;k++)occSet.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
-  for(const g of cur.gs)occSet.add(g.x+','+g.y);
+  const occ=buildOccBuf(S.cols,S.rows,cur.vs,cur.gs);
   for(let idx=0;idx<cur.vs.length;idx++){
    const v=cur.vs[idx];
    if(!v.active)continue;
-   const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy,blocked=false;
-   while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(occSet.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
-   if(blocked)continue;
-   const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
-   const ngs=cur.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   if(!isPathFreeFast(S.cols,S.rows,occ,v.hx,v.hy,v.dir))continue;
+   const nvs=cur.vs.map((it,j)=>j===idx?{...it,active:false}:it);
+   const ngs=cur.gs.length?cur.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.slice()})):[];
    const nq=cur.q.slice();
    const qBefore=nq.length;
-   const nslots=cur.slots.map(s=>s?{...s}:null);
+   const nslots=cur.slots.map(s=>s?{color:s.color,cap:s.cap,boarded:s.boarded}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
-   const nleft=simStepExact(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
-   const boardedNow=Math.max(0,qBefore-nq.length);
+   const nleft=simStepFast(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
+   const boardedNow=qBefore-nq.length;
    const move={id:v.id,hx:v.hx,hy:v.hy,dir:v.dir,color:v.color,cap:v.cap,boardedNow};
-   const nextMoves=[...cur.moves,move];
+   const nextMoves=cur.moves.concat(move);
    if(nleft>=st.remainingTotal)return{status:'solved',moves:nextMoves};
-   const freeCount=nslots.filter(s=>!s).length;
-   const frontMatch=nq.slice(0,6).some(c=>nslots.some(s=>s&&s.color===c&&s.boarded<s.cap))?15:0;
-   const score=nleft*100+boardedNow*12+frontMatch+freeCount*18-nextMoves.length*3;
-   if(nextMoves.length<45)open.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:nextMoves,score});
+   let freeCount=0;
+   for(let i=0;i<nslots.length;i++)if(!nslots[i])freeCount++;
+   if(nextMoves.length<45){
+    open.push({
+     vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:nextMoves,
+     score:nleft*100+boardedNow*12+freeCount*18-nextMoves.length*3
+    });
+   }
   }
-  if(open.length>1500)open.length=1500;
  }
  return{status:'none',moves:[]};
 }
@@ -405,7 +446,7 @@ function openLevelSelect(){
   const meta=best?`\u2605 ${best} b.`:(hasSaved?`rozehr\u00e1no (${att}\u00d7)`:'nov\u00e9');
   items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'\ud83d\udd12'}</small></button>`;
  }
- ov(`<div class="shop" style="max-width:540px"><h3>Seznam \u00farovn\u00ed (v\u00fdb\u011br sestav\u00ed nov\u00e9 rozlo\u017een\u00ed)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov(\'\')">Zav\u0159\u00edt</button></div>`);
+ ov(`<div class="shop" style="max-width:540px"><h3>Seznam \u00farovn\u00ed (v\u00fdb\u011br sestav\u00ed nov\u00e9 rozlo\u017een\u00ed)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov('')">Zav\u0159\u00edt</button></div>`);
 }
 function selectLevelFromList(l){
  if(l<1||l>save.max)return;
@@ -611,89 +652,56 @@ function spark(x,y,c,n=10){for(let i=0;i<n;i++){const a=Math.random()*6.283,s=40
 function canStillWinFromCurrentState(){
  if(!S)return true;
  if(S.left>=S.total)return true;
- // 1. If any slot is already free (including VIP if unlocked), or any bus is in transit/leaving/returning, player still has active moves
  if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return true;
  if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return true;
- // 2. Check if any occupied slot can currently take a matching passenger from the first 6 buffer positions
  const front=S.queue.slice(0,6);
  if(S.slots.some(v=>v&&v.st=='slot'&&v.boarded+v.res<v.cap&&front.some(p=>p.c===v.color)))return true;
- // 3. If player has shuffles left, check if remaining queue has enough passengers of each color to fill remaining buses/garages
  if(S.shuf>0&&S.shufUsed<S.shufCap){
   const need=Array(6).fill(0);
   for(const v of S.vs){
    if(v.st=='leave')continue;
-   if(v.st=='slot'||v.st=='full'){
-    const rem=Math.max(0,v.cap-v.boarded-v.res);
-    need[v.color]+=rem;
-   }else{
-    need[v.color]+=v.cap;
-   }
+   if(v.st=='slot'||v.st=='full'){need[v.color]+=Math.max(0,v.cap-v.boarded-v.res)}
+   else{need[v.color]+=v.cap}
   }
-  for(const g of S.gs){
-   for(const item of g.q)need[item.color]+=CAP[item.len];
-  }
+  for(const g of S.gs)for(const item of g.q)need[item.color]+=CAP[item.len];
   const have=Array(6).fill(0);
   for(const p of S.queue)have[p.c]++;
   for(const p of S.walkers)have[p.c]++;
   for(let c=0;c<6;c++)if(have[c]<need[c])return false;
   return true;
  }
- // 4. Run solver from current live state
- const gridVs=[];
- for(const v of S.vs){
-  if(v.st=='grid'){
-   gridVs.push({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,boarded:0,active:true});
-  }
- }
- const gsSim=S.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
- const slotsSim=[];
- for(let i=0;i<5;i++){
-  if(i===4&&!S.vipUnlocked){
-   slotsSim.push({color:-1,cap:1,boarded:0});
-   continue;
-  }
-  const s=S.slots[i];
-  if(!s){
-   slotsSim.push(null);
-  }else if(s.st=='leave'){
-   slotsSim.push(null);
-  }else{
-   const rem=Math.max(1,s.cap-s.boarded);
-   slotsSim.push({color:s.color,cap:rem,boarded:0});
-  }
- }
- const qSim=S.queue.map(p=>p.c);
- for(const p of S.walkers)qSim.unshift(p.c);
- const remainingTotal=Math.max(0,S.total-S.left);
- const simLeft=simStep(S.cols,S.rows,gridVs,gsSim,slotsSim,qSim,0);
- if(simLeft>=remainingTotal)return true;
- const seen=new Set(),stack=[{vs:gridVs,gs:gsSim,slots:slotsSim,q:qSim,left:simLeft}];
+ const st=getLiveSimState();
+ const simLeft=simStepFast(S.cols,S.rows,st.gridVs,st.gsSim,st.slotsSim,st.qSim,0);
+ if(simLeft>=st.remainingTotal)return true;
+ const seen=new Set(),stack=[{vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:simLeft}];
  let steps=0;
- while(stack.length&&steps<3000){
-  steps++;
+ while(stack.length&&steps<1500){
   const cur=stack.pop();
-  if(cur.left>=remainingTotal)return true;
-  const key=cur.left+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded+'/'+s.cap:'-').join(',')+'|'+cur.q.join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';')+'|'+cur.gs.map(g=>g.q.length).join(',');
+  if(cur.left>=st.remainingTotal)return true;
+  let key=cur.left+'|';
+  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  key+='|'+cur.q.length+':';
+  const ql=cur.q.length<10?cur.q.length:10;
+  for(let i=0;i<ql;i++)key+=cur.q[i];
+  key+='|';
+  for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
   if(seen.has(key))continue;
   seen.add(key);
+  steps++;
   const freeSlot=cur.slots.indexOf(null);
   if(freeSlot<0)continue;
-  const occSet=new Set();
-  for(const v of cur.vs)if(v.active)for(let k=0;k<v.len;k++)occSet.add((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k));
-  for(const g of cur.gs)occSet.add(g.x+','+g.y);
+  const occ=buildOccBuf(S.cols,S.rows,cur.vs,cur.gs);
   for(let idx=0;idx<cur.vs.length;idx++){
    const v=cur.vs[idx];
    if(!v.active)continue;
-   const[dx,dy]=DV[v.dir];let x=v.hx+dx,y=v.hy+dy,blocked=false;
-   while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(occSet.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
-   if(blocked)continue;
-   const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
-   const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   if(!isPathFreeFast(S.cols,S.rows,occ,v.hx,v.hy,v.dir))continue;
+   const nvs=cur.vs.map((it,j)=>j===idx?{...it,active:false}:it);
+   const ngs=cur.gs.length?cur.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.slice()})):[];
    const nq=cur.q.slice();
-   const nslots=cur.slots.map(s=>s?{...s}:null);
+   const nslots=cur.slots.map(s=>s?{color:s.color,cap:s.cap,boarded:s.boarded}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
-   const nleft=simStep(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
-   if(nleft>=remainingTotal)return true;
+   const nleft=simStepFast(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
+   if(nleft>=st.remainingTotal)return true;
    stack.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft});
   }
  }
@@ -707,10 +715,8 @@ function showStuckOverlay(reason){
  const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozlo\u017een\u00ed: <b>${att}</b>${att<10?' \u00b7 n\u00e1vod postupu se odemkne po 10. pokusu':''}</div>`;
  ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Prom\u00edchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit st\u00e1n\u00ed ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
 }
-
 function checkWinPossibleAfterBonus(bonusName){
  if(!S||S.state=='won')return;
- // Wait until any in-flight walkers/moving/returning buses finish before declaring dead-end
  if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.st=='leave'||v.st=='returning'))return;
  if(!canStillWinFromCurrentState()){
   showStuckOverlay(`Ani po pou\u017eit\u00ed bonusu (${bonusName}) u\u017e nelze z aktu\u00e1ln\u00ed pozice vyhr\u00e1t`);
@@ -790,7 +796,6 @@ function dv(v,x,y,ang,u,al=1,lab=''){
  cx.fillStyle=col;cx.shadowColor=isSec?'#94a3b8':col;cx.shadowBlur=isSec?4:8;rr(-w*.42,-L/2,w*.84,L,u*.14);cx.fill();cx.shadowBlur=0;
  cx.strokeStyle='#fff5';cx.lineWidth=1.5;rr(-w*.42,-L/2,w*.84,L,u*.14);cx.stroke();
  cx.fillStyle='#101838';rr(-w*.38,-L/2+u*.1,w*.76,u*.26,u*.08);cx.fill();rr(-w*.36,L/2-u*.3,w*.72,u*.18,u*.06);cx.fill();
-rr(-w*.38,-L/2+u*.1,w*.76,u*.26,u*.08);cx.fill();rr(-w*.36,L/2-u*.3,w*.72,u*.18,u*.06);cx.fill();
  const rl=L-u*.9;if(rl>0){cx.fillStyle='#0005';rr(-w*.34,-L/2+u*.42,w*.68,rl,u*.1);cx.fill();cx.fillStyle=col;for(let k=1;k<v.len-1;k++)cx.fillRect(-w*.34,-L/2+u*.42+k*rl/(v.len-1)-1,w*.68,2)}
  cx.fillStyle='#fff';cx.fillRect(-w*.42,-L/2,w*.22,u*.07);cx.fillRect(w*.2,-L/2,w*.22,u*.07);cx.fillStyle='#f22';cx.fillRect(-w*.42,L/2-u*.07,w*.22,u*.07);cx.fillRect(w*.2,L/2-u*.07,w*.22,u*.07);
  if(v.turn&&(Math.floor(S.t*7)%2===0)){
