@@ -211,15 +211,14 @@ function describeVehShort(v){
  const isBus=v.cap>=12;
  return formatColorName(v.color,isBus)+(isBus?' bus':' auto')+` (${v.cap})`;
 }
-function solveLiveMoves(){
- if(!S||S.state=='won')return[];
+function getLiveSimState(){
  const gridVs=[];
  for(const v of S.vs){
   if(v.st=='grid'){
-   gridVs.push({hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,secret:!!v.secret,gid:v.gid!=null?v.gid:null,boarded:0,active:true});
+   gridVs.push({id:v.id,hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,secret:!!v.secret,gid:v.gid!=null?v.gid:null,boarded:0,active:true});
   }
  }
- const gsSim=S.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+ const gsSim=S.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
  const slotsSim=[];
  for(let i=0;i<5;i++){
   if(i===4&&!S.vipUnlocked){slotsSim.push({color:-1,cap:1,boarded:0});continue}
@@ -229,18 +228,22 @@ function solveLiveMoves(){
  }
  const qSim=S.queue.map(p=>p.c);
  for(const p of S.walkers)qSim.unshift(p.c);
- const remainingTotal=Math.max(0,S.total-S.left);
- const startLeft=simStep(S.cols,S.rows,gridVs,gsSim,slotsSim,qSim,0);
- if(startLeft>=remainingTotal)return[];
+ return{gridVs,gsSim,slotsSim,qSim,remainingTotal:Math.max(0,S.total-S.left)};
+}
+function solveLiveMoves(){
+ if(!S||S.state=='won')return[];
+ const st=getLiveSimState();
+ const startLeft=simStep(S.cols,S.rows,st.gridVs,st.gsSim,st.slotsSim,st.qSim,0);
+ if(startLeft>=st.remainingTotal)return[];
  const seen=new Set();
- const open=[{vs:gridVs,gs:gsSim,slots:slotsSim,q:qSim,left:startLeft,moves:[],score:startLeft*30}];
+ const open=[{vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:startLeft,moves:[],score:startLeft*35}];
  let explored=0;
- while(open.length&&explored<6000){
+ while(open.length&&explored<7000){
   explored++;
   open.sort((a,b)=>b.score-a.score||a.moves.length-b.moves.length);
   const cur=open.shift();
-  if(cur.left>=remainingTotal)return cur.moves;
-  const key=cur.left+'|'+cur.q.length+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded:'-').join(',')+'|'+cur.q.slice(0,10).join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';');
+  if(cur.left>=st.remainingTotal)return cur.moves;
+  const key=cur.left+'|'+cur.q.length+'|'+cur.slots.map(s=>s?s.color+':'+s.boarded+'/'+s.cap:'-').join(',')+'|'+cur.q.slice(0,12).join('')+'|'+cur.vs.filter(v=>v.active).map(v=>v.hx+','+v.hy+v.color).join(';');
   if(seen.has(key))continue;
   seen.add(key);
   const freeSlot=cur.slots.indexOf(null);
@@ -255,22 +258,22 @@ function solveLiveMoves(){
    while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(occSet.has(x+','+y)){blocked=true;break}x+=dx;y+=dy}
    if(blocked)continue;
    const nvs=cur.vs.map((item,j)=>j===idx?{...item,active:false}:{...item});
-   const ngs=cur.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
+   const ngs=cur.gs.map(g=>({id:g.id,x:g.x,y:g.y,dir:g.dir,q:g.q.map(item=>({...item}))}));
    const nq=cur.q.slice();
    const qBefore=nq.length;
    const nslots=cur.slots.map(s=>s?{...s}:null);
    nslots[freeSlot]={color:v.color,cap:v.cap,boarded:0};
    const nleft=simStep(S.cols,S.rows,nvs,ngs,nslots,nq,cur.left);
    const boardedNow=Math.max(0,qBefore-nq.length);
-   const move={hx:v.hx,hy:v.hy,dir:v.dir,color:v.color,cap:v.cap,boardedNow};
+   const move={id:v.id,hx:v.hx,hy:v.hy,dir:v.dir,color:v.color,cap:v.cap,boardedNow};
    const nextMoves=[...cur.moves,move];
-   if(nleft>=remainingTotal)return nextMoves;
-   const frontMatch=nq.slice(0,6).some(c=>nslots.some(s=>s&&s.color===c&&s.boarded<s.cap))?8:0;
+   if(nleft>=st.remainingTotal)return nextMoves;
+   const frontMatch=nq.slice(0,6).some(c=>nslots.some(s=>s&&s.color===c&&s.boarded<s.cap))?10:0;
    const freeCount=nslots.filter(s=>!s).length;
-   const score=nleft*35+boardedNow*6+frontMatch+freeCount*3-nextMoves.length*2;
-   if(nextMoves.length<24)open.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:nextMoves,score});
+   const score=nleft*40+boardedNow*8+frontMatch+freeCount*4-nextMoves.length*2;
+   if(nextMoves.length<28)open.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:nextMoves,score});
   }
-  if(open.length>700)open.length=700;
+  if(open.length>750)open.length=750;
  }
  return null;
 }
@@ -284,34 +287,34 @@ function findBestSingleFallback(){
  }
  if(!free.length)return[];
  free.sort((a,b)=>(frontCols.has(b.color)?1:0)-(frontCols.has(a.color)?1:0)||a.cap-b.cap);
- return[{hx:free[0].hx,hy:free[0].hy,dir:free[0].dir,color:free[0].color,cap:free[0].cap,boardedNow:0}];
+ return[{id:free[0].id,hx:free[0].hx,hy:free[0].hy,dir:free[0].dir,color:free[0].color,cap:free[0].cap,boardedNow:0}];
+}
+function refreshHints(showToast=false){
+ if(!S||!S.hintMode||S.state=='won'){return}
+ const moves=solveLiveMoves();
+ if(moves&&moves.length){
+  S.hintMoves=moves;
+  if(showToast)S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:2.0,max:2.0,c:'#3dff8f',t:`Řešení nalezeno (${moves.length} tahů)`});
+ }else if(moves&&moves.length===0){
+  S.hintMoves=[];
+  if(showToast)S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:1.8,max:1.8,c:'#3dff8f',t:'Vyčkej, cestující nastupují'});
+ }else{
+  S.hintMoves=findBestSingleFallback();
+  if(showToast)S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:2.4,max:2.4,c:'#ffd23b',t:'Zkus jiný tah nebo Nové rozložení'});
+ }
 }
 function startVisualHint(fromStuck=false){
  if(!S||S.state=='won')return;
  if(fromStuck){
-  // Restart into fresh attempt with visual guide enabled from move 1
-  load(S.l,{countAttempt:false});
   S.hintMode=true;
-  const moves=solveLiveMoves();
-  S.hintMoves=(moves&&moves.length)?moves:findBestSingleFallback();
-  S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:2.2,max:2.2,c:'#3ff',t:moves?'Sleduj pulzující puntík!':'Nápověda: první volný tah'});
+  load(S.l,{countAttempt:false});
+  refreshHints(true);
   hud();
   return;
  }
  S.hintMode=!S.hintMode;
  if(S.hintMode){
-  const moves=solveLiveMoves();
-  if(moves&&moves.length){
-   S.hintMoves=moves;
-   S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:2.0,max:2.0,c:'#3dff8f',t:`Řešení nalezeno (${moves.length} tahů)`});
-  }else if(moves&&moves.length===0){
-   S.hintMoves=[];
-   S.hintMode=false;
-   S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:1.8,max:1.8,c:'#3dff8f',t:'Vyčkej, cestující nastupují'});
-  }else{
-   S.hintMoves=findBestSingleFallback();
-   S.floats.push({x:W/2,y:gy-cs*.3,vy:-22,l:2.4,max:2.4,c:'#ffd23b',t:'Zkus jiný postup nebo Nové rozložení'});
-  }
+  refreshHints(true);
  }else{
   S.hintMoves=[];
  }
@@ -385,8 +388,9 @@ function load(l,opts={}){
  }
  persist();
  const slots=Array(5).fill(null);
- S=Object.assign(design,{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',lastStuckReason:'',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,hintMode:false,hintMoves:[],sshake:0});
- lay();reveal();hud();ov('');
+ const prevHint=S?!!S.hintMode:false;
+ S=Object.assign(design,{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',lastStuckReason:'',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,hintMode:prevHint,hintMoves:[],sshake:0});
+ lay();reveal();if(S.hintMode)refreshHints(false);hud();ov('');
 }
 function hud(){
  const best=save.best[S.l]||0;
@@ -528,15 +532,7 @@ function launch(v,_){const[x,y]=vctr(v);v.x=x;v.y=y;let best=null;
  S.slots.forEach((s,i)=>{if(s||(i===4&&!S.vipUnlocked))return;const r=route2(v,x,y,i),l=plen(r.pts);if(!best||l<best.l)best={i,l,r}});
  if(!best)return;
  const si=best.i;v.st='moving';v.si=si;S.slots[si]=v;v.pts=best.r.pts;v.J=best.r.J;v.jd=best.r.jd;v.tot=Math.max(1,best.l);v.pd=0;v.spd=0;v.mg=false;v.th=v.jd-v.len*cs/2-cs*.45;v.u=cs;v.turn=0;tone(220,.12,'triangle');reveal();
- if(S.hintMode){
-  if(S.hintMoves&&S.hintMoves.length&&S.hintMoves[0].hx===v.hx&&S.hintMoves[0].hy===v.hy){
-   S.hintMoves.shift();
-   if(!S.hintMoves.length){const nm=solveLiveMoves();S.hintMoves=(nm&&nm.length)?nm:[]}
-  }else{
-   const nm=solveLiveMoves();
-   S.hintMoves=(nm&&nm.length)?nm:findBestSingleFallback();
-  }
- }}
+ if(S.hintMode){refreshHints(false)}}
 function spark(x,y,c,n=10){for(let i=0;i<n;i++){const a=Math.random()*6.283,s=40+Math.random()*140;S.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.6,c})}}
 function canStillWinFromCurrentState(){
  if(!S)return true;
@@ -695,7 +691,7 @@ function upd(dt){S.t+=dt;
  S.queue.forEach((p,i)=>{const tx=bx(i),ty=by();if(p.x==null){p.x=bx(16)+qw();p.y=ty}p.x+=(tx-p.x)*Math.min(1,dt*10);p.y+=(ty-p.y)*Math.min(1,dt*10)});
  for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}S.parts=S.parts.filter(p=>p.l>0);
  for(const f of S.floats){f.y+=f.vy*dt;f.l-=dt}S.floats=S.floats.filter(f=>f.l>0);
- S.ck+=dt;if(S.ck>.25&&S.state=='play'){S.ck=0;spawnG();reveal();if(S.left>=S.total)win();else if(stuck()&&!assist()){showStuckOverlay('Zablokováno – žádné stání nemůže nikoho nabrat')}}}
+ S.ck+=dt;if(S.ck>.25&&S.state=='play'){S.ck=0;spawnG();reveal();if(S.hintMode&&(!S.hintMoves||!S.hintMoves.length))refreshHints(false);if(S.left>=S.total)win();else if(stuck()&&!assist()){showStuckOverlay('Zablokováno – žádné stání nemůže nikoho nabrat')}}}
 /* ---- kreslení ---- */
 function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
 function dv(v,x,y,ang,u,al=1,lab=''){
