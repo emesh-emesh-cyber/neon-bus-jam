@@ -377,6 +377,7 @@ function skipStuckLevel(){
  save.max=Math.max(save.max,Math.min(MAXL,S.l+1));
  delete save.designs[S.l];
  delete save.attempts[S.l];
+ S.hintMode=false;S.hintMoves=[];S.hintStatus='';
  persist();
  load(S.l+1,{countAttempt:false});
 }
@@ -440,7 +441,7 @@ function load(l,opts={}){
  }
  persist();
  const slots=Array(5).fill(null);
- const prevHint=S?!!S.hintMode:false;
+ const prevHint=!!(S&&S.l===l&&(save.attempts[l]||0)>=10&&S.hintMode);
  S=Object.assign(design,{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',lastStuckReason:'',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,hintMode:prevHint,hintMoves:[],hintStatus:'',sshake:0});
  lay();reveal();if(S.hintMode)refreshHints(false);hud();ov('');
 }
@@ -730,6 +731,7 @@ function win(){if(S.state!='play')return;S.state='won';
  save.max=Math.max(save.max,Math.min(MAXL,S.l+1));
  delete save.designs[S.l];
  delete save.attempts[S.l];
+ S.hintMode=false;S.hintMoves=[];S.hintStatus='';
  persist();
  [523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',.5,i*.13));
  for(let i=0;i<60;i++)spark(Math.random()*W,H*.3,COL[i%6],1);hud();
