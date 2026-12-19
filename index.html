@@ -166,17 +166,18 @@ function solvable(cols,rows,vsInit,gsInit,queueInit,total){
  const open=new MaxHeap();
  open.push({vs:startVs,gs:startGs,slots:startSlots,q:startQ,left:startLeft,depth:0,score:startLeft*80});
  let steps=0;
- const MAX_STEPS=2500;
+ const MAX_STEPS=6000;
  while(open.length&&steps<MAX_STEPS){
   const cur=open.pop();
   if(cur.left>=total)return true;
   let key=cur.left+'|';
-  for(let i=0;i<4;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  for(let i=0;i<4;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+'/'+s.cap+','):'-,'}
   key+='|'+cur.q.length+':';
-  const ql=cur.q.length<10?cur.q.length:10;
+  const ql=cur.q.length<16?cur.q.length:16;
   for(let i=0;i<ql;i++)key+=cur.q[i];
   key+='|';
   for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
+  if(cur.gs.length){key+='|G';for(let i=0;i<cur.gs.length;i++)key+=cur.gs[i].q.length+','}
   if(seen.has(key))continue;
   seen.add(key);
   steps++;
@@ -269,11 +270,16 @@ function createFreshDesign(l){
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- for(let fallbackAttempt=0;fallbackAttempt<40;fallbackAttempt++){
+ for(let fallbackAttempt=0;fallbackAttempt<80;fallbackAttempt++){
   const cand=buildCandidate(Math.max(1,Math.min(l,6)),baseSeed+999983+fallbackAttempt*131071);
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- return snapshotDesign(buildCandidate(1,13));
+ const safe=buildCandidate(1,13);
+ safe.queue=[];
+ const safeCnt=Array(6).fill(0);
+ for(const v of safe.vs)safeCnt[v.color]+=v.cap;
+ for(let c=0;c<6;c++)for(let i=0;i<safeCnt[c];i++)safe.queue.push({c});
+ return snapshotDesign(safe);
 }
 function getLevelDesign(l,forceNew=false){
  const now=Date.now();
@@ -325,17 +331,18 @@ function solveLiveMoves(){
  const open=new MaxHeap();
  open.push({vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:startLeft,moves:[],score:startLeft*100});
  let explored=0;
- const MAX_EXPLORE=4500;
+ const MAX_EXPLORE=7500;
  while(open.length&&explored<MAX_EXPLORE){
   const cur=open.pop();
   if(cur.left>=st.remainingTotal)return{status:'solved',moves:cur.moves};
   let key=cur.left+'|'+cur.q.length+'|';
-  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+'/'+s.cap+','):'-,'}
   key+='|';
-  const ql=cur.q.length<12?cur.q.length:12;
+  const ql=cur.q.length<16?cur.q.length:16;
   for(let i=0;i<ql;i++)key+=cur.q[i];
   key+='|';
   for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
+  if(cur.gs.length){key+='|G';for(let i=0;i<cur.gs.length;i++)key+=cur.gs[i].q.length+','}
   if(seen.has(key))continue;
   seen.add(key);
   explored++;
@@ -675,16 +682,18 @@ function canStillWinFromCurrentState(){
  if(simLeft>=st.remainingTotal)return true;
  const seen=new Set(),stack=[{vs:st.gridVs,gs:st.gsSim,slots:st.slotsSim,q:st.qSim,left:simLeft}];
  let steps=0;
- while(stack.length&&steps<1500){
+ const MAX_CAN_STEPS=3500;
+ while(stack.length&&steps<MAX_CAN_STEPS){
   const cur=stack.pop();
   if(cur.left>=st.remainingTotal)return true;
   let key=cur.left+'|';
-  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+','):'-,'}
+  for(let i=0;i<cur.slots.length;i++){const s=cur.slots[i];key+=s?(s.color+':'+s.boarded+'/'+s.cap+','):'-,'}
   key+='|'+cur.q.length+':';
-  const ql=cur.q.length<10?cur.q.length:10;
+  const ql=cur.q.length<16?cur.q.length:16;
   for(let i=0;i<ql;i++)key+=cur.q[i];
   key+='|';
   for(let i=0;i<cur.vs.length;i++)if(cur.vs[i].active)key+=i+',';
+  if(cur.gs.length){key+='|G';for(let i=0;i<cur.gs.length;i++)key+=cur.gs[i].q.length+','}
   if(seen.has(key))continue;
   seen.add(key);
   steps++;
@@ -705,6 +714,7 @@ function canStillWinFromCurrentState(){
    stack.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft});
   }
  }
+ if(steps>=MAX_CAN_STEPS)return true;
  return false;
 }
 function showStuckOverlay(reason){
