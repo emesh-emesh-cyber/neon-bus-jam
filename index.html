@@ -125,9 +125,11 @@ function simStepFast(cols,rows,gridVs,gs,slots,q,left){
  let changed=true,occ=null;
  while(changed){
   changed=false;
-  for(let i=0;i<slots.length;i++){
+  const ord=[];
+  for(let i=0;i<slots.length;i++){const s0=slots[i];if(s0&&s0.color>=0)ord.push(i)}
+  ord.sort((a,b)=>(slots[a].cap-slots[a].boarded)-(slots[b].cap-slots[b].boarded)||a-b);
+  for(const i of ord){
    const s=slots[i];
-   if(!s||s.color<0)continue;
    while(s.boarded<s.cap){
     let found=-1;
     const lim=q.length<6?q.length:6;
@@ -205,7 +207,7 @@ function solvable(cols,rows,vsInit,gsInit,queueInit,total){
    const boardedNow=qBefore-nq.length;
    let freeCount=0;
    for(let i=0;i<4;i++)if(!nslots[i])freeCount++;
-   if(cur.depth+1<50){
+   if(cur.depth<total+2){
     open.push({
      vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,depth:cur.depth+1,
      score:nleft*90+boardedNow*14+freeCount*16-(cur.depth+1)*2
@@ -255,7 +257,7 @@ function buildCandidate(l,seed){
  for(let i=queue.length-1;i>0;i--){const j=rn(i+1);[queue[i],queue[j]]=[queue[j],queue[i]]}
  return{cols,rows,vs,gs,queue,total:vs.length+gv}}
 function snapshotDesign(d){
- return{
+ return{v:2,
   cols:d.cols,
   rows:d.rows,
   total:d.total,
@@ -280,7 +282,7 @@ function showLoader(msg){
 function hideLoader(){
  const el=$('loader');if(el)el.classList.remove('show');
 }
-function buildQueueFromOrder(cand, order, seed){
+function buildQueueFromOrder(cand, order, seed, noise=0.35){
  const R=rng(seed);
  const queue=[];
  for(let step=0;step<order.length;step++){
@@ -288,7 +290,7 @@ function buildQueueFromOrder(cand, order, seed){
   const win=[];
   for(let k=0;k<v.cap;k++)win.push(v.color);
   for(const c of win){
-   if(queue.length>=3&&R()<0.35){
+   if(queue.length>=3&&R()<noise){
     const back=1+Math.floor(R()*Math.min(3,queue.length-1));
     const idx=queue.length-back;
     queue.splice(idx,0,{c});
@@ -343,19 +345,26 @@ function findExitOrder(cand){
  return order.length===total?order:null;
 }
 function buildReverseSolvedLevel(l,seed){
- for(let attempt=0;attempt<60;attempt++){
-  const cand=buildCandidate(l,seed+attempt*7919);
-  const order=findExitOrder(cand);
-  if(order){
-   cand.queue=buildQueueFromOrder(cand,order,seed+attempt*104729);
-   return snapshotDesign(cand);
+ const check=snap=>{const d=instantiateDesign(snap);return solvable(d.cols,d.rows,d.vs,d.gs,d.queue,d.total)};
+ for(const noise of[.35,.15]){
+  for(let attempt=0;attempt<5;attempt++){
+   const cand=buildCandidate(l,seed+attempt*7919);
+   const order=findExitOrder(cand);
+   if(!order)continue;
+   cand.queue=buildQueueFromOrder(cand,order,seed+attempt*104729,noise);
+   const snap=snapshotDesign(cand);
+   if(check(snap))return snap;
   }
  }
- const cand=buildCandidate(l,seed+999983);
- cand.gs=[];
- cand.total=cand.vs.length;
- const order=findExitOrder(cand)||cand.vs;
- cand.queue=buildQueueFromOrder(cand,order,seed+123457);
+ for(let attempt=0;attempt<200;attempt++){
+  const cand=buildCandidate(l,seed+attempt*7919);
+  const order=findExitOrder(cand);
+  if(!order)continue;
+  cand.queue=buildQueueFromOrder(cand,order,seed,0);
+  return snapshotDesign(cand);
+ }
+ const cand=buildCandidate(1,seed);
+ cand.queue=buildQueueFromOrder(cand,findExitOrder(cand)||cand.vs,seed,0);
  return snapshotDesign(cand);
 }
 async function buildGuaranteedLevel(l,seed,onProgress){
@@ -365,7 +374,7 @@ async function buildGuaranteedLevel(l,seed,onProgress){
 }
 async function createFreshDesign(l,onProgress){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
- for(let attempt=0;attempt<12;attempt++){
+ for(let attempt=0;attempt<(l<15?12:3);attempt++){
   if(attempt%3===0){if(onProgress)onProgress(`Ověřuji řešitelnost (${attempt+1}/12)…`);await nextTick();}
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
@@ -376,7 +385,7 @@ async function getLevelDesign(l,forceNew=false,onProgress){
  const now=Date.now();
  const expired=!save.lastSessionAt||(now-save.lastSessionAt>=DAY_MS);
  const existing=save.designs[l];
- if(!forceNew&&existing&&!expired){
+ if(!forceNew&&existing&&existing.v===2&&!expired){
   return instantiateDesign(existing);
  }
  const fresh=await createFreshDesign(l,onProgress);
@@ -448,7 +457,7 @@ function solveLiveMoves(){
    if(nleft>=st.remainingTotal)return{status:'solved',moves:nextMoves};
    let freeCount=0;
    for(let i=0;i<nslots.length;i++)if(!nslots[i])freeCount++;
-   if(nextMoves.length<45){
+   if(nextMoves.length<S.total+5){
     open.push({
      vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft,moves:nextMoves,
      score:nleft*100+boardedNow*12+freeCount*18-nextMoves.length*3
@@ -826,7 +835,10 @@ function upd(dt){S.t+=dt;
   if(v.st=='returning'){drive(v,dt);if(v.pd>=v.tot){const[tx,ty]=vctr(v);v.st='grid';v.backing=false;v.x=tx;v.y=ty;v.ang=ANG[v.dir];v.turn=0;v.u=cs;if(S.slots[v.si]===v)S.slots[v.si]=null;v.si=null;reveal();hud();checkWinPossibleAfterBonus('Vyklidit stání')}}}
  S.vs=S.vs.filter(v=>!(v.st=='leave'&&v.pd>=v.tot));
  updEng();
- S.dt+=dt;if(S.dt>.12){S.dt=0;for(const v of S.slots){if(!v||v.st!='slot'||v.boarded+v.res>=v.cap)continue;
+ S.dt+=dt;if(S.dt>.12){S.dt=0;const rem=o=>o.cap-o.boarded-o.res;
+ for(const v of S.slots){if(!v||v.st!='slot'||v.boarded+v.res>=v.cap)continue;
+  const vi=S.slots.indexOf(v);
+  if(S.slots.some((o,oi)=>o&&o!==v&&o.st=='slot'&&o.color===v.color&&rem(o)>0&&(rem(o)<rem(v)||(rem(o)===rem(v)&&oi<vi))))continue;
   const i=S.queue.slice(0,6).findIndex((p,idx)=>p.c==v.color&&p.x!=null&&Math.abs(p.x-bx(idx))<bw()*.25);
   if(i<0)continue;
   const p=S.queue.splice(i,1)[0];p.v=v;p.tx=slotX(v.si);p.ty=yB-su*.39-su*.28;p.wp=[[p.tx,bufH+6]];v.res++;S.walkers.push(p)}}
