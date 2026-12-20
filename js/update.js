@@ -1,6 +1,14 @@
 /* ---- update ---- */
 function upd(dt) {
   S.t += dt;
+  if (S.state == "play" && $("ov").style.display !== "flex") {
+    S.play += dt;
+    const sec = Math.floor(S.play);
+    if (sec !== S.lastSec) {
+      S.lastSec = sec;
+      hud();
+    }
+  }
   if (S.comboT > 0) {
     S.comboT -= dt;
     if (S.comboT <= 0) {
@@ -39,6 +47,7 @@ function upd(dt) {
         tone(110, 0.18, "sawtooth", 0.6);
         S.sshake = 0.35;
         addScore(-3, c[0], c[1] - cs * 0.4, "#ff3b5c", "-3");
+        S.bumps++;
       }
       if (b.t >= 1) v.bump = null;
     }

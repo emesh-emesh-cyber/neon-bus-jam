@@ -12,5 +12,7 @@ jobs:
         run: for f in js/*.js tests/*.js; do node --check "$f"; done
       - name: Seedy a Web Worker
         run: node tests/seed.test.js
+      - name: Hodnocení a rekordy
+        run: node tests/scoring.test.js
       - name: Generování a ověření levelů 1-50
         run: node tests/levels.test.js 2

@@ -4,6 +4,7 @@ function openSeedDialog() {
   hud();
   ov(`<div class="shop"><h3>🔢 Seed úrovně ${S.l}</h3>
    <div>Aktuální seed: <b style="color:#3ff">${S.seed != null ? S.seed : "neznámý (starší uložení)"}</b></div>
+   ${seedRecordHtml()}
    <div style="font-size:13px;color:#9bb0e8">Stejný level a stejný seed dají vždy stejné rozložení, můžeš ho poslat kamarádovi.</div>
    <input id="seedin" type="number" min="0" max="999999" step="1" placeholder="seed 0–999999"
     style="font:inherit;padding:8px;border-radius:6px;border:1px solid #3ff;background:#0a1030;color:#e8f0ff"

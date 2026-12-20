@@ -48,6 +48,10 @@ async function load(l, opts = {}) {
     shuf: 0,
     shufUsed: 0,
     shufCap: 3,
+    bumps: 0,
+    play: 0,
+    lastSec: -1,
+    result: null,
     t: 0,
     dt: 0,
     ck: 0,
@@ -73,13 +77,14 @@ function hud() {
   const vipTag = S.vipUnlocked ? " · VIP otevřeno" : "";
   const evictTag = S.evictMode ? " · KLIKNI NA AUTO VE STÁNÍ" : "";
   $("info").textContent =
-    `Úr. ${S.l}/${MAXL} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts} · seed ${S.seed != null ? S.seed : "–"}${cmb}${vipTag}${evictTag}`;
+    `Úr. ${S.l}/${MAXL} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts} · seed ${S.seed != null ? S.seed : "–"} · ⏱ ${fmtTime(S.play)}${cmb}${vipTag}${evictTag}`;
   $("pv").disabled = S.l <= 1;
   $("nx").disabled = S.l >= Math.min(save.max, MAXL);
   $("sh").textContent = `🔀 Promíchat (${S.shuf}/${S.shufCap})`;
   $("sh").disabled = S.shuf <= 0 || S.state == "won";
   $("ev").textContent = `🚪 Vyklidit (${save.evictTok})`;
   $("ev").className = S.evictMode ? "active" : "";
+  $("cb").className = save.cb ? "active" : "";
   $("ev").disabled = (S.state != "play" && S.state != "stuck") || save.evictTok <= 0;
   if ($("hn")) {
     const ok = isHintUnlocked();

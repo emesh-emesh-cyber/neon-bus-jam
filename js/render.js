@@ -80,14 +80,15 @@ function dv(v, x, y, ang, u, al = 1, lab = "") {
   cx.restore();
   cx.save();
   cx.globalAlpha = al;
-  cx.font = `bold ${u * (lab.length > 3 ? 0.28 : 0.34)}px system-ui`;
+  const txt = save.cb && !v.secret ? SYM[v.color] + lab : lab;
+  cx.font = `bold ${u * (txt.length > 3 ? 0.28 : 0.34)}px system-ui`;
   cx.textAlign = "center";
   cx.textBaseline = "middle";
   cx.lineWidth = 3;
   cx.strokeStyle = "#000c";
-  cx.strokeText(lab, x, y);
+  cx.strokeText(txt, x, y);
   cx.fillStyle = "#fff";
-  cx.fillText(lab, x, y);
+  cx.fillText(txt, x, y);
   cx.restore();
 }
 function dp(x, y, c, s, bob) {
@@ -100,6 +101,16 @@ function dp(x, y, c, s, bob) {
   rr(x - s * 0.17, y - s * 0.05 + bob, s * 0.34, s * 0.32, s * 0.1);
   cx.fill();
   cx.shadowBlur = 0;
+  if (save.cb) {
+    cx.font = `bold ${s * 0.3}px system-ui`;
+    cx.textAlign = "center";
+    cx.textBaseline = "middle";
+    cx.lineWidth = 2;
+    cx.strokeStyle = "#000c";
+    cx.strokeText(SYM[c], x, y + s * 0.11 + bob);
+    cx.fillStyle = "#fff";
+    cx.fillText(SYM[c], x, y + s * 0.11 + bob);
+  }
 }
 function draw() {
   cx.save();

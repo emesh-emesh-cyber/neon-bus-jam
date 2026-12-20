@@ -251,7 +251,11 @@ function openLevelSelect() {
     const best = save.best[l];
     const att = save.attempts[l] || 0;
     const hasSaved = !!save.designs[l];
-    const meta = best ? `★ ${best} b.` : hasSaved ? `rozehráno (${att}×)` : "nové";
+    const meta = best
+      ? `${save.stars[l] ? "★".repeat(save.stars[l]) : "✔"} ${best} b.`
+      : hasSaved
+        ? `rozehráno (${att}×)`
+        : "nové";
     items += `<button ${unlocked ? 'onclick="selectLevelFromList(' + l + ')"' : "disabled"} style="padding:7px 6px;font-size:13px;line-height:1.25;${l === S.l ? "background:#1c3190;border-color:#ffd23b" : ""}"><b>${l}</b><br><small style="opacity:.8">${unlocked ? meta : "🔒"}</small></button>`;
   }
   ov(

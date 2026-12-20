@@ -125,7 +125,7 @@ function assist() {
 function showWinOverlay() {
   const isBest = !S.hintUsed && save.best[S.l] === S.score;
   ov(
-    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div><div>${S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l,{forceNewDesign:true,seed:S.seed,countAttempt:true})">Znovu tento seed</button></div>`,
+    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div>${resultHtml()}<div>${S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l,{forceNewDesign:true,seed:S.seed,countAttempt:true})">Znovu tento seed</button></div>`,
   );
 }
 function win() {
@@ -136,6 +136,13 @@ function win() {
   const isBest = !save.best[S.l] || S.score > save.best[S.l];
   if (isBest && !S.hintUsed) save.best[S.l] = S.score;
   if (!S.hintUsed) save.pts += S.score;
+  const stars = starsFor(S.bumps, S.play, S.total, !!S.hintUsed);
+  S.result = { stars, time: S.play, bumps: S.bumps, rec: null, newTime: false };
+  if (!S.hintUsed) {
+    const u = updateRecord(S.l, S.seed, { stars, time: S.play, bumps: S.bumps });
+    S.result.rec = u.rec;
+    S.result.newTime = u.newTime;
+  }
   save.max = Math.max(save.max, Math.min(MAXL, S.l + 1));
   delete save.designs[S.l];
   delete save.attempts[S.l];

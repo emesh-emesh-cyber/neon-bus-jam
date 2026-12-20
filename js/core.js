@@ -22,6 +22,9 @@ let save = {
   designs: {},
   attempts: {},
   lastSessionAt: 0,
+  records: {},
+  stars: {},
+  cb: false,
 };
 try {
   const raw = JSON.parse(localStorage.getItem("nbj") || "{}");
@@ -36,6 +39,9 @@ try {
   save.evictTok = Math.min(MAX_EVICT_OWNED, Math.max(0, save.evictTok | 0));
   save.vipCard = Math.min(MAX_VIP_OWNED, Math.max(0, save.vipCard | 0));
   save.lastSessionAt = Number(save.lastSessionAt) || 0;
+  if (!save.records || typeof save.records != "object") save.records = {};
+  if (!save.stars || typeof save.stars != "object") save.stars = {};
+  save.cb = !!save.cb;
 } catch (e) {}
 const persist = () => {
   try {

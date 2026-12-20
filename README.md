@@ -52,6 +52,13 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.2](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.2)
+- Měří se čas levelu (`⏱` v horní liště). Čas stojí, když je otevřené okno nebo je hra zablokovaná.
+- Hodnocení hvězdami: 3 hvězdy za dohrání bez nárazů do limitu (25 s + 4 s na každé vozidlo), 2 hvězdy za nejvýš dva nárazy, 1 hvězda za jakékoli dohrání. S nápovědou je maximum 1 hvězda.
+- Lokální rekordy pro jednotlivé seedy (nejlepší čas, hvězdy, počet pokusů). Zobrazují se po výhře a v okně **🔢 Seed**. Levely s nápovědou se do rekordů nezapisují. V seznamu úrovní jsou u levelů hvězdy.
+- Nové tlačítko **👁 Barvy**: režim pro barvoslepé, symboly u cestujících i aut. Volba se pamatuje.
+- Nový soubor `js/scoring.js` a test `tests/scoring.test.js`, který běží i na GitHubu.
+
 ### [v2.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.1)
 - Level je určený seedem: stejný level a stejný seed dají vždy stejné rozložení. Seed je vidět v horní liště.
 - Nové tlačítko **🔢 Seed**: zobrazí seed levelu a umožní zadat vlastní (0 až 999999), například od kamaráda. Po výhře je tlačítko **Znovu tento seed**.

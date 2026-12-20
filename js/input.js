@@ -57,6 +57,11 @@ $("nx").onclick = () => load(Math.min(save.max, MAXL, S.l + 1), { countAttempt: 
 $("rs").onclick = () => load(S.l);
 $("ns").onclick = generateNewLayoutForCurrentLevel;
 $("sd").onclick = openSeedDialog;
+$("cb").onclick = () => {
+  save.cb = !save.cb;
+  persist();
+  hud();
+};
 $("sh").onclick = shuf;
 $("ev").onclick = toggleEvict;
 $("hn").onclick = () => startVisualHint(false);
