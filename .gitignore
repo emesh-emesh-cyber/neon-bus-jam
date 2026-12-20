@@ -1,2 +1,4 @@
 *.bak
 test_levels.js
+*.bak*
+test_runs.js
