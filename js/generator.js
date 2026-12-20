@@ -186,7 +186,7 @@ function instantiateDesign(snap) {
     cleared: false,
   }));
   const queue = snap.queue.map((p) => ({ c: p.c }));
-  return { cols: snap.cols, rows: snap.rows, vs, gs, queue, total: snap.total };
+  return { cols: snap.cols, rows: snap.rows, vs, gs, queue, total: snap.total, seed: snap.seed };
 }
 const nextTick = () => new Promise((r) => setTimeout(r, 0));
 let loadGenToken = 0;
@@ -362,8 +362,13 @@ async function buildGuaranteedLevel(l, seed, onProgress) {
   await nextTick();
   return buildReverseSolvedLevel(l, seed);
 }
-async function createFreshDesign(l, onProgress) {
-  const baseSeed = l * 7919 + 13 + (Date.now() & 0xffff);
+function withSeed(snap, seed) {
+  snap.seed = seed;
+  return snap;
+}
+async function createFreshDesign(l, onProgress, seed) {
+  if (seed == null) seed = Math.floor(Math.random() * 1e6);
+  const baseSeed = l * 7919 + 13 + seed;
   for (let attempt = 0; attempt < (l < 15 ? 12 : 3); attempt++) {
     if (attempt % 3 === 0) {
       if (onProgress) onProgress(`Ověřuji řešitelnost (${attempt + 1}/12)…`);
@@ -372,20 +377,67 @@ async function createFreshDesign(l, onProgress) {
     const cand = buildCandidate(l, baseSeed + attempt * 104729 + attempt * 7919);
     limitRuns(cand.queue, rng(baseSeed + attempt * 31 + 7));
     if (solvable(cand.cols, cand.rows, cand.vs, cand.gs, cand.queue, cand.total))
-      return snapshotDesign(cand);
+      return withSeed(snapshotDesign(cand), seed);
   }
-  return await buildGuaranteedLevel(l, baseSeed + 424243, onProgress);
+  return withSeed(await buildGuaranteedLevel(l, baseSeed + 424243, onProgress), seed);
 }
-async function getLevelDesign(l, forceNew = false, onProgress) {
+async function getLevelDesign(l, forceNew = false, onProgress, seed) {
   const now = Date.now();
   const expired = !save.lastSessionAt || now - save.lastSessionAt >= DAY_MS;
   const existing = save.designs[l];
   if (!forceNew && existing && existing.v === 2 && !expired) {
     return instantiateDesign(existing);
   }
-  const fresh = await createFreshDesign(l, onProgress);
+  const fresh = await generateDesign(l, onProgress, seed);
   save.designs[l] = fresh;
   if (forceNew || expired) save.attempts[l] = 0;
   persist();
   return instantiateDesign(fresh);
+}
+
+// Generování ve Web Workeru; když Worker nejde spustit (např. při otevření ze souboru), běží v hlavním vlákně.
+let designWorker = null,
+  workerBroken = false,
+  workerReq = 0;
+const pendingGen = new Map();
+function getDesignWorker() {
+  if (designWorker) return designWorker;
+  const w = new Worker("js/worker.js");
+  w.onmessage = (ev) => {
+    const m = ev.data,
+      p = pendingGen.get(m.id);
+    if (!p) return;
+    if (m.progress) {
+      if (p.onProgress) p.onProgress(m.progress);
+      return;
+    }
+    pendingGen.delete(m.id);
+    if (m.error) p.fail();
+    else p.ok(m.snap);
+  };
+  w.onerror = () => {
+    workerBroken = true;
+    designWorker = null;
+    const all = [...pendingGen.values()];
+    pendingGen.clear();
+    all.forEach((p) => p.fail());
+  };
+  return (designWorker = w);
+}
+function generateDesign(l, onProgress, seed) {
+  if (seed == null) seed = Math.floor(Math.random() * 1e6);
+  if (workerBroken || typeof Worker === "undefined") return createFreshDesign(l, onProgress, seed);
+  return new Promise((resolve) => {
+    const id = ++workerReq;
+    const fail = () => resolve(createFreshDesign(l, onProgress, seed));
+    try {
+      const w = getDesignWorker();
+      pendingGen.set(id, { ok: resolve, fail, onProgress });
+      w.postMessage({ id, l, seed });
+    } catch (e) {
+      workerBroken = true;
+      pendingGen.delete(id);
+      fail();
+    }
+  });
 }

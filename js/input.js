@@ -56,6 +56,7 @@ $("ls").onclick = openLevelSelect;
 $("nx").onclick = () => load(Math.min(save.max, MAXL, S.l + 1), { countAttempt: false });
 $("rs").onclick = () => load(S.l);
 $("ns").onclick = generateNewLayoutForCurrentLevel;
+$("sd").onclick = openSeedDialog;
 $("sh").onclick = shuf;
 $("ev").onclick = toggleEvict;
 $("hn").onclick = () => startVisualHint(false);
@@ -73,6 +74,7 @@ $("fs").onclick = () => {
   } catch (e) {}
 };
 addEventListener("keydown", (e) => {
+  if (e.target && e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
   if (k === "r") load(S.l);
   else if (k === "s") shuf();

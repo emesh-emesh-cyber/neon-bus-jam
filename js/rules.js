@@ -125,7 +125,7 @@ function assist() {
 function showWinOverlay() {
   const isBest = !S.hintUsed && save.best[S.l] === S.score;
   ov(
-    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div><div>${S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">Znovu</button></div>`,
+    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div><div>${S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l,{forceNewDesign:true,seed:S.seed,countAttempt:true})">Znovu tento seed</button></div>`,
   );
 }
 function win() {

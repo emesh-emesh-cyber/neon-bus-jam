@@ -52,6 +52,14 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.1)
+- Level je určený seedem: stejný level a stejný seed dají vždy stejné rozložení. Seed je vidět v horní liště.
+- Nové tlačítko **🔢 Seed**: zobrazí seed levelu a umožní zadat vlastní (0 až 999999), například od kamaráda. Po výhře je tlačítko **Znovu tento seed**.
+- Generování a ověřování levelů běží ve Web Workeru (`js/worker.js`), takže hra při načítání nezamrzá. Když Worker nejde spustit (otevření ze souboru), generuje se v hlavním vlákně.
+- Sdílený kód pro hru i Worker je v novém souboru `js/shared.js`.
+- Nové automatické testy `tests/seed.test.js`: opakovatelnost seedů a shoda Workeru s hlavním vláknem. Běží i na GitHubu.
+- Starší uložená rozložení nemají seed, v liště se u nich zobrazí `–`.
+
 ### [v2.0](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.0)
 - Kód je rozdělený na samostatné soubory: `index.html`, `css/style.css` a skripty ve složce `js/` (jádro, zvuk, solver, generátor, nápověda, rozložení, stav hry, obchod, vozidla, pravidla, aktualizace, vykreslování, ovládání). Hra se chová stejně, vygenerované levely 1 až 50 jsou shodné s verzí v1.4.
 - Kód je přeformátovaný, takže v historii na GitHubu jsou změny čitelné.

@@ -13,12 +13,17 @@ async function load(l, opts = {}) {
   }, 1000);
   let design;
   try {
-    design = await getLevelDesign(l, forceNew, (msg) => {
-      if (shown && myToken === loadGenToken) {
-        const sub = $("loader-sub");
-        if (sub) sub.textContent = msg;
-      }
-    });
+    design = await getLevelDesign(
+      l,
+      forceNew,
+      (msg) => {
+        if (shown && myToken === loadGenToken) {
+          const sub = $("loader-sub");
+          if (sub) sub.textContent = msg;
+        }
+      },
+      opts.seed,
+    );
   } finally {
     clearTimeout(timer);
     if (myToken === loadGenToken) hideLoader();
@@ -68,7 +73,7 @@ function hud() {
   const vipTag = S.vipUnlocked ? " · VIP otevřeno" : "";
   const evictTag = S.evictMode ? " · KLIKNI NA AUTO VE STÁNÍ" : "";
   $("info").textContent =
-    `Úr. ${S.l}/${MAXL} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts}${cmb}${vipTag}${evictTag}`;
+    `Úr. ${S.l}/${MAXL} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts} · seed ${S.seed != null ? S.seed : "–"}${cmb}${vipTag}${evictTag}`;
   $("pv").disabled = S.l <= 1;
   $("nx").disabled = S.l >= Math.min(save.max, MAXL);
   $("sh").textContent = `🔀 Promíchat (${S.shuf}/${S.shufCap})`;

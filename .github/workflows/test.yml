@@ -10,5 +10,7 @@ jobs:
           node-version: 22
       - name: Kontrola syntaxe skriptů
         run: for f in js/*.js tests/*.js; do node --check "$f"; done
+      - name: Seedy a Web Worker
+        run: node tests/seed.test.js
       - name: Generování a ověření levelů 1-50
         run: node tests/levels.test.js 2
