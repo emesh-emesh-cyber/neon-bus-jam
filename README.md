@@ -47,3 +47,25 @@ Trvalá aktivace grafické nápovědy napříč restarty, garážemi a přechody
 Přepočet sekvence nápovědy z živého stavu hry.
 
 Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů.
+
+## Historie verzí
+
+### v1.5 (2026-12-20)
+- Auta vyjíždějící z garáže se při animaci ořezávají, takže nevyčnívají pod garáží a za ní.
+
+### v1.4 (2026-12-20)
+- Fronta cestujících se skládá znovu podle zbývajících barev. Série stejné barvy za sebou jsou nejvýš 3, výjimečně 4. Delší série zůstávají jen na samém konci fronty.
+
+### v1.3 (2026-12-20)
+- Za levely dohrané s nápovědou se nepočítají body ani rekord. Příznak se ukládá spolu s rozložením levelu.
+- Nové tlačítko **🎲 Nový seed** (klávesa N) vytvoří nové rozložení aktuálního levelu.
+
+### v1.2 (2026-12-20)
+- Cestující se míchají mezi několika auty najednou, takže už nejdou desítky stejné barvy za sebou.
+
+### v1.1 (2026-12-20)
+- Oprava nesplnitelných levelů: solver už nemá limit 50 tahů, takže ověřuje i velké levely.
+- Simulace a hra nabírají cestující stejným pravidlem (nejdřív auto s nejmenším zbytkem kapacity).
+- Záložní generátor ověřuje fronty solverem a jako poslední možnost použije frontu řešitelnou z konstrukce.
+- Staré uložené rozložení levelů z dřívějších verzí se při prvním načtení zahodí. Postup, body a rekordy zůstávají.
+- Nápověda už nehlásí „nevede cesta" u velkých levelů.
