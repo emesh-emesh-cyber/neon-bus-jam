@@ -22,6 +22,11 @@ button.active{background:#1b5e4a;border-color:#3dff8f;box-shadow:0 0 8px #3dff8f
 .shop-item small{display:block;color:#9bb0e8;font-size:12px;margin-top:2px}
 .shop-close{align-self:center}
 #combo{color:#ffd23b;font-weight:bold}
+#loader{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#070a1acc;backdrop-filter:blur(3px);z-index:999;color:#e8f0ff;font-size:18px;text-align:center}
+#loader.show{display:flex}
+.spinner{width:54px;height:54px;border:5px solid #1d2a66;border-top-color:#3ff;border-right-color:#3dff8f;border-radius:50%;animation:nbj-spin .85s linear infinite;box-shadow:0 0 18px #3ff5}
+@keyframes nbj-spin{to{transform:rotate(360deg)}}
+#loader small{color:#9bb0e8;font-size:13px}
 </style></head><body>
 <div id="hud"><b>NEON BUS JAM</b><span id="info"></span>
 <button id="pv" title="Předchozí úroveň">◀</button><button id="ls" title="Seznam úrovní">Úrovně</button><button id="nx" title="Další úroveň">▶</button>
@@ -31,6 +36,7 @@ button.active{background:#1b5e4a;border-color:#3dff8f;box-shadow:0 0 8px #3dff8f
 <button id="sp" title="Obchod (O)">🛒 Obchod</button>
 <button id="mu" title="Zvuk (M)">🔊</button><button id="fs" title="Celá obrazovka (F)">⛶</button></div>
 <div id="w"><canvas id="c"></canvas><div id="ov"></div></div>
+<div id="loader"><div class="spinner"></div><div>Přepočítávám úroveň…</div><small id="loader-sub">Hledám řešitelné rozložení</small></div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),cx=cv.getContext('2d');
 const COL=['#ff3b5c','#3ba7ff','#3dff8f','#ffd23b','#c35bff','#ff8a3b'],DV={U:[0,-1],D:[0,1],L:[-1,0],R:[1,0]},ANG={U:0,R:Math.PI/2,D:Math.PI,L:-Math.PI/2},CAP={2:5,3:12,4:40},MAXL=50;
@@ -264,16 +270,26 @@ function instantiateDesign(snap){
  const queue=snap.queue.map(p=>({c:p.c}));
  return{cols:snap.cols,rows:snap.rows,vs,gs,queue,total:snap.total};
 }
-function buildGuaranteedLevel(l,seed){
+const nextTick=()=>new Promise(r=>setTimeout(r,0));
+let loadGenToken=0;
+function showLoader(msg){
+ const el=$('loader');if(!el)return;
+ const sub=$('loader-sub');if(sub&&msg)sub.textContent=msg;
+ el.classList.add('show');
+}
+function hideLoader(){
+ const el=$('loader');if(el)el.classList.remove('show');
+}
+async function buildGuaranteedLevel(l,seed,onProgress){
  const R=rng(seed),rn=n=>Math.floor(R()*n);
  for(let gDrop=0;gDrop<=3;gDrop++){
   for(let t=0;t<120;t++){
+   if(t%3===0){if(onProgress)onProgress(`Záloha – pokus ${t+1}/120 (úprava garáží ${gDrop})`);await nextTick();}
    const cand=buildCandidate(l,seed+t*7919+gDrop*104729);
    if(gDrop>0&&cand.gs.length>gDrop){
     const removed=cand.gs.splice(cand.gs.length-gDrop);
     for(const g of removed){
      for(const item of g.q){
-      const dx=DV[g.dir][0],dy=DV[g.dir][1];
       cand.vs.push(mk(g.x,g.y,g.dir,item.len,item.color,false));
      }
     }
@@ -299,22 +315,23 @@ function buildGuaranteedLevel(l,seed){
  for(let c=0;c<nc;c++)for(let i=0;i<cnt[c];i++)cand.queue.push({c});
  return snapshotDesign(cand);
 }
-function createFreshDesign(l){
+async function createFreshDesign(l,onProgress){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
  for(let attempt=0;attempt<140;attempt++){
+  if(attempt%3===0){if(onProgress)onProgress(`Ověřuji řešitelnost (${attempt+1}/140)…`);await nextTick();}
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- return buildGuaranteedLevel(l,baseSeed+424243);
+ return await buildGuaranteedLevel(l,baseSeed+424243,onProgress);
 }
-function getLevelDesign(l,forceNew=false){
+async function getLevelDesign(l,forceNew=false,onProgress){
  const now=Date.now();
  const expired=!save.lastSessionAt||(now-save.lastSessionAt>=DAY_MS);
  const existing=save.designs[l];
  if(!forceNew&&existing&&!expired){
   return instantiateDesign(existing);
  }
- const fresh=createFreshDesign(l);
+ const fresh=await createFreshDesign(l,onProgress);
  save.designs[l]=fresh;
  if(forceNew||expired)save.attempts[l]=0;
  persist();
@@ -457,10 +474,7 @@ function skipStuckLevel(){
 }
 function generateNewLayoutForCurrentLevel(){
  if(!S)return;
- getLevelDesign(S.l,true);
- save.attempts[S.l]=1;
- persist();
- load(S.l,{countAttempt:false});
+ load(S.l,{forceNewDesign:true,countAttempt:true});
 }
 function showWalkthrough(){
  if(!S)return;
@@ -505,11 +519,23 @@ function vctr(v){const[dx,dy]=DV[v.dir],m=(v.len-1)/2;return[gx+(v.hx-dx*m+.5)*c
 function occ(){const m=new Map();for(const v of S.vs)if(v.st=='grid')for(let k=0;k<v.len;k++)m.set((v.hx-DV[v.dir][0]*k)+','+(v.hy-DV[v.dir][1]*k),v);for(const g of S.gs)m.set(g.x+','+g.y,g);return m}
 function scan(v,m){let x=v.hx,y=v.hy,k=0;const[dx,dy]=DV[v.dir];for(;;){x+=dx;y+=dy;k++;if(x<0||y<0||x>=S.cols||y>=S.rows)return{free:k-1,blk:null};const b=m.get(x+','+y);if(b)return{free:k-1,blk:b}}}
 /* ---- stav hry ---- */
-function load(l,opts={}){
+async function load(l,opts={}){
+ const myToken=++loadGenToken;
  const forceNew=!!opts.forceNewDesign;
  const countAttempt=opts.countAttempt!==false;
  save.lvl=l;
- const design=getLevelDesign(l,forceNew);
+ let shown=false;
+ const timer=setTimeout(()=>{if(myToken===loadGenToken){shown=true;showLoader('Hledám řešitelné rozložení…')}},1000);
+ let design;
+ try{
+  design=await getLevelDesign(l,forceNew,msg=>{
+   if(shown&&myToken===loadGenToken){const sub=$('loader-sub');if(sub)sub.textContent=msg;}
+  });
+ }finally{
+  clearTimeout(timer);
+  if(myToken===loadGenToken)hideLoader();
+ }
+ if(myToken!==loadGenToken)return;
  if(countAttempt){
   save.attempts[l]=(save.attempts[l]||0)+1;
  }
