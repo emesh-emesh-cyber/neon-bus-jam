@@ -53,7 +53,7 @@ const norm=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 /* ---- audio ---- */
 let AC,mg,nv=0,mute=false,engO,engG,engF;
-function initEng(){if(!AC||engO)return;try{engO=AC.createOscillator();engF=AC.createBiquadFilter();engG=AC.createGain();engO.type='sawtooth';engO.frequency.value=48;engF.type='lowpass';engF.frequency.value=180;engG.gain.value=0;engO.connect(engF);engF.connect(engG);engG.connect(mg);engO.start()}catch(e){}}
+function initEng(){if(!AC||engO)return;try{engO=AC.createOscillator();engF=AC.createBiquadFilter();engG=AC.createGain();engO.type='sawtooth';engF.frequency.value=48;engF.type='lowpass';engF.frequency.value=180;engG.gain.value=0;engO.connect(engF);engF.connect(engG);engG.connect(mg);engO.start()}catch(e){}}
 function updEng(){if(!AC||!engG)return;const now=AC.currentTime;if(mute||!S||S.state!='play'){engG.gain.setTargetAtTime(0,now,.08);return}let ms=0,n=0;for(const v of S.vs)if(v.st=='moving'||v.st=='leave'||v.st=='returning'){ms=Math.max(ms,(v.spd||0)/(cs*12));n++}const g=n?Math.min(.22,.07+ms*.12):0,f=48+ms*70;engO.frequency.setTargetAtTime(f,now,.08);engG.gain.setTargetAtTime(g,now,.08)}
 function au(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();const p=AC.createDynamicsCompressor();mg=AC.createGain();mg.gain.value=.18;mg.connect(p);p.connect(AC.destination)}catch(e){}}if(AC&&AC.state=='suspended')AC.resume();initEng()}
 function tone(f,d=.12,ty='square',v=.5,at=0){if(mute||!AC||nv>=10)return;const t=AC.currentTime+at,o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(mg);o.start(t);o.stop(t+d+.02);nv++;o.onended=()=>{nv--;g.disconnect()}}
@@ -283,17 +283,10 @@ function hideLoader(){
 function buildQueueFromOrder(cand, order, seed){
  const R=rng(seed);
  const queue=[];
- const slots=Array(4).fill(null);
- const pickQueueColor=c=>queue.push({c});
- // Vygenerujeme frontu přesně podle ověřeného pořadí výjezdu aut z parkoviště
- // Tak je 100% matematicky zaručeno, že existuje alespoň jedno vítězné řešení.
  for(let step=0;step<order.length;step++){
   const v=order[step];
-  // Vložíme cestující pro toto auto s mírným promícháním v rámci okna 6 míst (buffer),
-  // aby to nebyla jen triviální jednobarevná nudle, ale stále to bylo 100% průchozí.
   const win=[];
   for(let k=0;k<v.cap;k++)win.push(v.color);
-  // Pokud už je ve frontě dost cestujících, můžeme lehce prohodit sousední barvy na konci
   for(const c of win){
    if(queue.length>=3&&R()<0.35){
     const back=1+Math.floor(R()*Math.min(3,queue.length-1));
@@ -307,7 +300,6 @@ function buildQueueFromOrder(cand, order, seed){
  return queue;
 }
 function findExitOrder(cand){
- // Najdeme skutečné platné pořadí, ve kterém lze všechna auta (včetně garáží) vyvézt z mřížky
  const vs=cand.vs.map((v,i)=>({idx:i,hx:v.hx,hy:v.hy,dir:v.dir,len:v.len,cap:v.cap,color:v.color,active:true}));
  const gs=cand.gs.map(g=>({x:g.x,y:g.y,dir:g.dir,q:g.q.map(it=>({len:it.len,color:it.color}))}));
  const order=[];
@@ -315,16 +307,27 @@ function findExitOrder(cand){
  let guard=0;
  while(order.length<total&&guard++<total*4+20){
   const occ=buildOccBuf(cand.cols,cand.rows,vs,gs);
-  // Nejprve zkusíme uvolnit auta z garáží, pokud mají volnou cestu
   for(const g of gs){
    if(!g.q.length)continue;
    if(isPathFreeFast(cand.cols,cand.rows,occ,g.x,g.y,g.dir)){
-    const nxt=g.q.shift();
+    const nxt=g.q[0];
     const dx=DV[g.dir][0],dy=DV[g.dir][1];
     const hx=g.x+dx*nxt.len,hy=g.y+dy*nxt.len;
-    vs.push({idx:-1,hx,hy,dir:g.dir,len:nxt.len,cap:CAP[nxt.len],color:nxt.color,active:true});
-    let x=hx,y=hy;
-    for(let k=0;k<nxt.len;k++){occ[y*cand.cols+x]=1;x-=dx;y-=dy}
+    let fits=hx>=0&&hy>=0&&hx<cand.cols&&hy<cand.rows;
+    if(fits){
+     for(let k=0;k<nxt.len;k++){
+      const tx=hx-dx*k,ty=hy-dy*k;
+      if(tx<0||ty<0||tx>=cand.cols||ty>=cand.rows){fits=false;break}
+      if(tx===g.x&&ty===g.y)continue;
+      if(occ[ty*cand.cols+tx]){fits=false;break}
+     }
+    }
+    if(fits){
+     g.q.shift();
+     vs.push({idx:-1,hx,hy,dir:g.dir,len:nxt.len,cap:CAP[nxt.len],color:nxt.color,active:true});
+     let x=hx,y=hy;
+     for(let k=0;k<nxt.len;k++){occ[y*cand.cols+x]=1;x-=dx;y-=dy}
+    }
    }
   }
   const free=[];
@@ -340,11 +343,6 @@ function findExitOrder(cand){
  return order.length===total?order:null;
 }
 function buildReverseSolvedLevel(l,seed){
- // Konstrukce od konce:
- // 1. Postavíme rozložení parkoviště (mřížka, auta, garáže) tak, aby bylo 100% vykliditelné.
- // 2. Získáme přesné pořadí výjezdu aut (včetně těch z garáží).
- // 3. Frontu cestujících sestavíme přímo z tohoto pořadí – takže řešení existuje VŽDY.
- const R=rng(seed);
  for(let attempt=0;attempt<60;attempt++){
   const cand=buildCandidate(l,seed+attempt*7919);
   const order=findExitOrder(cand);
@@ -353,7 +351,6 @@ function buildReverseSolvedLevel(l,seed){
    return snapshotDesign(cand);
   }
  }
- // Pokud by náhodná mřížka měla vzájemný blok (deadlock), postavíme čistý level bez blokující garáže
  const cand=buildCandidate(l,seed+999983);
  cand.gs=[];
  cand.total=cand.vs.length;
@@ -368,13 +365,11 @@ async function buildGuaranteedLevel(l,seed,onProgress){
 }
 async function createFreshDesign(l,onProgress){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
- // Zkusíme nejdřív párkrát najít zajímavé náhodné rozložení ověřené solverem
  for(let attempt=0;attempt<12;attempt++){
   if(attempt%3===0){if(onProgress)onProgress(`Ověřuji řešitelnost (${attempt+1}/12)…`);await nextTick();}
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- // Okamžitý přechod na konstrukci od konce – rychlé a vždycky existuje řešení
  return await buildGuaranteedLevel(l,baseSeed+424243,onProgress);
 }
 async function getLevelDesign(l,forceNew=false,onProgress){
@@ -389,15 +384,6 @@ async function getLevelDesign(l,forceNew=false,onProgress){
  if(forceNew||expired)save.attempts[l]=0;
  persist();
  return instantiateDesign(fresh);
-}
-function formatColorName(c,isBus){
- const acc=['červený','modrý','zelený','žlutý','fialový','oranžový'];
- const neu=['červené','modré','zelené','žluté','fialové','oranžové'];
- return isBus?(acc[c]||'barevný'):(neu[c]||'barevné');
-}
-function describeVehShort(v){
- const isBus=v.cap>=12;
- return formatColorName(v.color,isBus)+(isBus?' bus':' auto')+` (${v.cap})`;
 }
 function getLiveSimState(){
  const gridVs=[];
@@ -543,17 +529,14 @@ function openLevelSelect(){
   const best=save.best[l];
   const att=save.attempts[l]||0;
   const hasSaved=!!save.designs[l];
-  const meta=best?`\u2605 ${best} b.`:(hasSaved?`rozehr\u00e1no (${att}\u00d7)`:'nov\u00e9');
-  items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'\ud83d\udd12'}</small></button>`;
+  const meta=best?`★ ${best} b.`:(hasSaved?`rozehráno (${att}×)`:'nové');
+  items+=`<button ${unlocked?'onclick="selectLevelFromList('+l+')"':'disabled'} style="padding:7px 6px;font-size:13px;line-height:1.25;${l===S.l?'background:#1c3190;border-color:#ffd23b':''}"><b>${l}</b><br><small style="opacity:.8">${unlocked?meta:'🔒'}</small></button>`;
  }
- ov(`<div class="shop" style="max-width:540px"><h3>Seznam \u00farovn\u00ed (v\u00fdb\u011br sestav\u00ed nov\u00e9 rozlo\u017een\u00ed)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov('')">Zav\u0159\u00edt</button></div>`);
+ ov(`<div class="shop" style="max-width:540px"><h3>Seznam úrovní (výběr sestaví nové rozložení)</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:58vh;overflow:auto;padding-right:2px">${items}</div><button class="shop-close" onclick="ov('')">Zavřít</button></div>`);
 }
 function selectLevelFromList(l){
  if(l<1||l>save.max)return;
  load(l,{forceNewDesign:true,countAttempt:true});
-}
-function gen(l){
- return getLevelDesign(l,false);
 }
 /* ---- rozložení ---- */
 const nSlots=()=>5;
@@ -565,7 +548,7 @@ function lay(){const r=cv.parentNode.getBoundingClientRect(),d=devicePixelRatio|
  const minW=22;
  cs=Math.max(8,Math.min(64,W/(S.cols+2),W/minW,(H-bufH-8)/(S.rows+4.7)));su=cs;roadH=cs*1.3;yBay=bufH+cs*.4;yB=yBay+cs*.6;slotH=cs*1.6;
  gx=(W-S.cols*cs)/2;gy=bufH+slotH+roadH+cs*.4;roadY=bufH+slotH+roadH/2;rl=Math.max(cs*.5,Math.min(gx-cs*.9,slotX(0)-cs*2.4))}
-const yP=()=>yB,bw=()=>Math.min(60,W/13,bufH*.7),qw=()=>bw()*.5,by=()=>bufH*.55;
+const bw=()=>Math.min(60,W/13,bufH*.7),qw=()=>bw()*.5,by=()=>bufH*.55;
 const qx0=()=>(W-(6*bw()+bw()*.4+10*qw()))/2;
 const bx=i=>i<6?qx0()+(i+.5)*bw():qx0()+6*bw()+bw()*.4+(Math.min(i,16)-6+.5)*qw();
 function vctr(v){const[dx,dy]=DV[v.dir],m=(v.len-1)/2;return[gx+(v.hx-dx*m+.5)*cs,gy+(v.hy-dy*m+.5)*cs]}
@@ -629,45 +612,15 @@ function openShop(){
    <button onclick="buyVipCard()" ${save.pts<pVip||!canVip?'disabled':''}>${canVip?pVip+' b.':'MAX'}</button></div>
   ${closeBtn}</div>`);
 }
-function buyEvict(){
- const p=getPrice('evict');
- if(save.pts<p||save.evictTok>=MAX_EVICT_OWNED)return;
- save.pts-=p;save.evictTok++;save.bought.evict++;persist();tone(680,.1,'triangle',.4);openShop();
-}
-function buyVipCard(){
- const p=getPrice('vip');
- if(save.pts<p||save.vipCard>=MAX_VIP_OWNED)return;
- save.pts-=p;save.vipCard++;save.bought.vip++;persist();tone(523,.12,'triangle',.4);tone(784,.16,'triangle',.4,.08);openShop();
-}
-function buyShuffle(){
- const p=getPrice('shuf');
- if(save.pts<p||S.shuf+S.shufUsed>=S.shufCap)return;
- save.pts-=p;S.shuf++;save.bought.shuf++;persist();tone(600,.1,'triangle',.4);openShop();
-}
-function unlockVip(){
- if(!S||(S.state!='play'&&S.state!='stuck')||S.vipUnlocked||save.vipCard<=0)return;
- save.vipCard--;S.vipUnlocked=true;S.state='play';ov('');persist();
- spark(slotX(4),yBay+cs*.6,'#c35bff',16);tone(587,.12,'triangle',.45);tone(880,.16,'triangle',.45,.08);hud();checkWinPossibleAfterBonus('VIP karta');
-}
-function toggleEvict(){
- if(!S||(S.state!='play'&&S.state!='stuck')||save.evictTok<=0)return;
- if(S.state==='stuck')S.state='play';
- S.evictMode=!S.evictMode;
- tone(S.evictMode?520:320,.08,'triangle',.3);
- hud();
-}
+function buyEvict(){const p=getPrice('evict');if(save.pts<p||save.evictTok>=MAX_EVICT_OWNED)return;save.pts-=p;save.evictTok++;save.bought.evict++;persist();tone(680,.1,'triangle',.4);openShop()}
+function buyVipCard(){const p=getPrice('vip');if(save.pts<p||save.vipCard>=MAX_VIP_OWNED)return;save.pts-=p;save.vipCard++;save.bought.vip++;persist();tone(523,.12,'triangle',.4);tone(784,.16,'triangle',.4,.08);openShop()}
+function buyShuffle(){const p=getPrice('shuf');if(save.pts<p||S.shuf+S.shufUsed>=S.shufCap)return;save.pts-=p;S.shuf++;save.bought.shuf++;persist();tone(600,.1,'triangle',.4);openShop()}
+function unlockVip(){if(!S||(S.state!='play'&&S.state!='stuck')||S.vipUnlocked||save.vipCard<=0)return;save.vipCard--;S.vipUnlocked=true;S.state='play';ov('');persist();spark(slotX(4),yBay+cs*.6,'#c35bff',16);tone(587,.12,'triangle',.45);tone(880,.16,'triangle',.45,.08);hud();checkWinPossibleAfterBonus('VIP karta')}
+function toggleEvict(){if(!S||(S.state!='play'&&S.state!='stuck')||save.evictTok<=0)return;if(S.state==='stuck')S.state='play';S.evictMode=!S.evictMode;tone(S.evictMode?520:320,.08,'triangle',.3);hud()}
 function findGridSpot(v){
  const m=occ();
  const free=(x,y)=>x>=0&&y>=0&&x<S.cols&&y<S.rows&&!m.has(x+','+y);
- const clearPath=(hx,hy,d)=>{
-  const[ddx,ddy]=DV[d];
-  let x=hx+ddx,y=hy+ddy;
-  while(x>=0&&y>=0&&x<S.cols&&y<S.rows){
-   if(!free(x,y))return false;
-   x+=ddx;y+=ddy;
-  }
-  return true;
- };
+ const clearPath=(hx,hy,d)=>{const[ddx,ddy]=DV[d];let x=hx+ddx,y=hy+ddy;while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(!free(x,y))return false;x+=ddx;y+=ddy}return true};
  const dirs=[v.dir,...'UDLR'.split('').filter(d=>d!==v.dir)];
  for(const pass of[true,false]){
   for(const d of dirs){
@@ -675,9 +628,7 @@ function findGridSpot(v){
    for(let hy=0;hy<S.rows;hy++){
     for(let hx=0;hx<S.cols;hx++){
      let ok=true;
-     for(let k=0;k<v.len;k++){
-      if(!free(hx-ddx*k,hy-ddy*k)){ok=false;break}
-     }
+     for(let k=0;k<v.len;k++){if(!free(hx-ddx*k,hy-ddy*k)){ok=false;break}}
      if(!ok)continue;
      if(!pass||clearPath(hx,hy,d))return{hx,hy,dir:d};
     }
@@ -689,35 +640,16 @@ function findGridSpot(v){
 function evictBus(v){
  if(!v||v.st!='slot'||save.evictTok<=0)return;
  const spot=findGridSpot(v);
- if(!spot){
-  S.evictMode=false;
-  tone(150,.14,'sawtooth',.4);
-  spark(v.x,v.y,'#ff3b5c',10);
-  S.floats.push({x:v.x,y:v.y-su*.5,vy:-36,l:1.0,max:1.0,c:'#ff3b5c',t:'Není místo na mřížce'});
-  hud();
-  return;
- }
+ if(!spot){S.evictMode=false;tone(150,.14,'sawtooth',.4);spark(v.x,v.y,'#ff3b5c',10);S.floats.push({x:v.x,y:v.y-su*.5,vy:-36,l:1.0,max:1.0,c:'#ff3b5c',t:'Není místo na mřížce'});hud();return}
  save.evictTok--;S.evictMode=false;S.state='play';persist();
  const exitCount=v.boarded;
  for(let i=0;i<exitCount;i++){
   const idxInQ=S.queue.length;
-  const ex={
-   c:v.color,
-   x:v.x+(Math.random()-.5)*cs*.6,
-   y:v.y-su*.35,
-   tx:bx(Math.min(15,idxInQ+i)),
-   ty:by(),
-   wp:[[v.x,bufH+8],[bx(Math.min(15,idxInQ+i)),bufH+8]],
-   returningToQueue:true,
-   delay:i*.12
-  };
-  S.walkers.push(ex);
+  S.walkers.push({c:v.color,x:v.x+(Math.random()-.5)*cs*.6,y:v.y-su*.35,tx:bx(Math.min(15,idxInQ+i)),ty:by(),wp:[[v.x,bufH+8],[bx(Math.min(15,idxInQ+i)),bufH+8]],returningToQueue:true,delay:i*.12});
  }
  for(const p of S.walkers){if(p.v===v&&!p.returningToQueue){p.v=null;p.returningToQueue=true;p.wp=[[v.x,bufH+8]];p.tx=bx(Math.min(15,S.queue.length));p.ty=by()}}
- v.boarded=0;v.res=0;v.door=0;
- v.hx=spot.hx;v.hy=spot.hy;v.dir=spot.dir;
- const[tx,ty]=vctr(v);
- const[dx,dy]=DV[spot.dir];
+ v.boarded=0;v.res=0;v.door=0;v.hx=spot.hx;v.hy=spot.hy;v.dir=spot.dir;
+ const[tx,ty]=vctr(v);const[dx,dy]=DV[spot.dir];
  const approachX=tx-dx*cs*1.2,approachY=ty-dy*cs*1.2;
  const bX=slotX(v.si),lR=W-rl,bY=gy+S.rows*cs+cs*.9;
  const path=[[bX,yB],[bX-cs,yB],[rl,roadY]];
@@ -725,16 +657,39 @@ function evictBus(v){
  else if(spot.dir=='R')path.push([rl,bY],[lR,bY],[lR,approachY],[approachX,approachY],[tx,ty]);
  else if(spot.dir=='U')path.push([approachX,roadY],[approachX,approachY],[tx,ty]);
  else path.push([rl,bY],[approachX,bY],[approachX,approachY],[tx,ty]);
- v.pts=fin(path,cs*.75);
- v.tot=Math.max(1,plen(v.pts));v.pd=0;v.spd=0;v.mg=false;v.J=[bX-cs,yB];v.jd=cs;v.th=0;v.st='returning';v.u=cs;v.backing=true;
- spark(v.x,v.y,'#3ff',14);tone(660,.12,'triangle',.4);tone(480,.14,'triangle',.4,.08);
- reveal();hud();
+ v.pts=fin(path,cs*.75);v.tot=Math.max(1,plen(v.pts));v.pd=0;v.spd=0;v.mg=false;v.J=[bX-cs,yB];v.jd=cs;v.th=0;v.st='returning';v.u=cs;v.backing=true;
+ spark(v.x,v.y,'#3ff',14);tone(660,.12,'triangle',.4);tone(480,.14,'triangle',.4,.08);reveal();hud();
 }
 function reveal(){const m=occ();for(const v of S.vs)if(v.st=='grid'&&v.secret&&!scan(v,m).blk){v.secret=false;const c=vctr(v);spark(c[0],c[1],COL[v.color]||'#fff',10);addScore(4,c[0],c[1]-cs*.5,'#c35bff','+4 ?')}}
-function spawnG(){const m=occ();for(const g of S.gs){if(!g.q.length)continue;const[dx,dy]=DV[g.dir];let x=g.x+dx,y=g.y+dy,ok=1;while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(m.has(x+','+y)){ok=0;break}x+=dx;y+=dy}
- if(!ok)continue;const q=g.q.shift();const nw=mk(g.x+dx*q.len,g.y+dy*q.len,g.dir,q.len,q.color,false,g.id);nw.em=0;nw.gx=g.x;nw.gy=g.y;S.vs.push(nw);tone(180,.15,'sawtooth',.3);
- if(!g.q.length&&!g.cleared){g.cleared=true;addScore(6,gx+(g.x+.5)*cs,gy+(g.y+.5)*cs,'#ff9f3b','+6 GARÁŽ')}
- hud();return}}
+function spawnG(){
+ const m=occ();
+ for(const g of S.gs){
+  if(!g.q.length)continue;
+  const[dx,dy]=DV[g.dir];
+  const nxt=g.q[0];
+  const len=nxt.len;
+  let x=g.x+dx,y=g.y+dy,ok=1;
+  while(x>=0&&y>=0&&x<S.cols&&y<S.rows){if(m.has(x+','+y)){ok=0;break}x+=dx;y+=dy}
+  if(!ok)continue;
+  const hx=g.x+dx*len,hy=g.y+dy*len;
+  if(hx<0||hy<0||hx>=S.cols||hy>=S.rows)continue;
+  let fits=true;
+  for(let k=0;k<len;k++){
+   const tx=hx-dx*k,ty=hy-dy*k;
+   if(tx<0||ty<0||tx>=S.cols||ty>=S.rows){fits=false;break}
+   if(tx===g.x&&ty===g.y)continue;
+   if(m.has(tx+','+ty)){fits=false;break}
+  }
+  if(!fits)continue;
+  const q=g.q.shift();
+  const nw=mk(hx,hy,g.dir,q.len,q.color,false,g.id);
+  nw.em=0;nw.gx=g.x;nw.gy=g.y;
+  S.vs.push(nw);
+  tone(180,.15,'sawtooth',.3);
+  if(!g.q.length&&!g.cleared){g.cleared=true;addScore(6,gx+(g.x+.5)*cs,gy+(g.y+.5)*cs,'#ff9f3b','+6 GARÁŽ')}
+  hud();return;
+ }
+}
 function smooth(P,r){const o=[P[0]];for(let i=1;i<P.length-1;i++){const a=P[i-1],b=P[i],c=P[i+1],la=Math.hypot(b[0]-a[0],b[1]-a[1]),lc=Math.hypot(c[0]-b[0],c[1]-b[1]),k=Math.min(r,la/2,lc/2),p1=[b[0]+(a[0]-b[0])/la*k,b[1]+(a[1]-b[1])/la*k],p2=[b[0]+(c[0]-b[0])/lc*k,b[1]+(c[1]-b[1])/lc*k];for(let t=0;t<=8;t++){const s=t/8,m=1-s;o.push([m*m*p1[0]+2*m*s*b[0]+s*s*p2[0],m*m*p1[1]+2*m*s*b[1]+s*s*p2[1]])}}o.push(P[P.length-1]);return o}
 function fin(P,r){const Q=[P[0]];for(const p of P.slice(1)){const q=Q[Q.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])>1)Q.push(p)}const T=smooth(Q,r),O=[T[0]];for(const p of T.slice(1)){const q=O[O.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])>.05)O.push(p)}return O}
 function route2(v,x,y,si){const d=v.dir,lR=W-rl,bY=gy+S.rows*cs+cs*.9,bX=slotX(si),A=bX-cs*2.3,P=[[x,y]];let c0;
@@ -819,23 +774,20 @@ function canStillWinFromCurrentState(){
    stack.push({vs:nvs,gs:ngs,slots:nslots,q:nq,left:nleft});
   }
  }
- if(steps>=MAX_CAN_STEPS)return true;
- return false;
+ return steps>=MAX_CAN_STEPS;
 }
 function showStuckOverlay(reason){
  S.state='stuck';
  S.lastStuckReason=reason;
  const att=save.attempts[S.l]||0;
  const guideBtn=(att>=10?'<button onclick="showWalkthrough()">💡 Ukázat puntíky</button>':'')+'<button onclick="generateNewLayoutForCurrentLevel()">Nové rozložení</button>'+(S.l<MAXL?'<button onclick="skipStuckLevel()">Přeskočit level ▶</button>':'');
- const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozlo\u017een\u00ed: <b>${att}</b>${att<10?' \u00b7 n\u00e1vod postupu se odemkne po 10. pokusu':''}</div>`;
- ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Prom\u00edchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit st\u00e1n\u00ed ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
+ const attInfo=`<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozložení: <b>${att}</b>${att<10?' · návod postupu se odemkne po 10. pokusu':''}</div>`;
+ ov(`<div>${reason}</div>${attInfo}<div>${S.shuf>0&&S.shufUsed<S.shufCap?'<button onclick="shuf()">Promíchat frontu ('+S.shuf+')</button>':''}${save.evictTok>0?'<button onclick="ov(\'\');toggleEvict()">Vyklidit stání ('+save.evictTok+')</button>':''}${!S.vipUnlocked&&save.vipCard>0?'<button onclick="ov(\'\');unlockVip()">Odemknout VIP ('+save.vipCard+')</button>':''}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`);
 }
 function checkWinPossibleAfterBonus(bonusName){
  if(!S||S.state=='won')return;
  if(S.walkers.length||S.vs.some(v=>v.st=='moving'||v.st=='leave'||v.st=='returning'))return;
- if(!canStillWinFromCurrentState()){
-  showStuckOverlay(`Ani po pou\u017eit\u00ed bonusu (${bonusName}) u\u017e nelze z aktu\u00e1ln\u00ed pozice vyhr\u00e1t`);
- }
+ if(!canStillWinFromCurrentState())showStuckOverlay(`Ani po použití bonusu (${bonusName}) už nelze z aktuální pozice vyhrát`);
 }
 function stuck(){if(S.evictMode||S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
 function assist(){return 0}
@@ -885,15 +837,8 @@ function upd(dt){S.t+=dt;
   if(d<=sp){
    if(p.wp.length){p.wp.shift();continue}
    p.done=1;
-   if(p.returningToQueue){
-    S.queue.push({c:p.c,x:p.x,y:p.y});
-    spark(p.x,p.y,COL[p.c],4);
-   }else if(p.v){
-    p.v.boarded++;p.v.res--;
-    S.combo=S.comboT>0?Math.min(5,S.combo+1):1;S.comboT=1.5;
-    addScore(S.combo,p.tx,p.ty-10,S.combo>1?'#ffd23b':'#3dff8f',S.combo>1?`+${S.combo} ×${S.combo}`:'+1');
-    spark(p.tx,p.ty,COL[p.c],5);tone(600+p.v.boarded*20,.06,'square',.3);if(p.v.boarded>=p.v.cap)p.v.st='full';
-   }
+   if(p.returningToQueue){S.queue.push({c:p.c,x:p.x,y:p.y});spark(p.x,p.y,COL[p.c],4)}
+   else if(p.v){p.v.boarded++;p.v.res--;S.combo=S.comboT>0?Math.min(5,S.combo+1):1;S.comboT=1.5;addScore(S.combo,p.tx,p.ty-10,S.combo>1?'#ffd23b':'#3dff8f',S.combo>1?`+${S.combo} ×${S.combo}`:'+1');spark(p.tx,p.ty,COL[p.c],5);tone(600+p.v.boarded*20,.06,'square',.3);if(p.v.boarded>=p.v.cap)p.v.st='full'}
   }else{p.x+=dx/d*sp;p.y+=dy/d*sp}
  }
  S.walkers=S.walkers.filter(p=>!p.done);
@@ -916,17 +861,14 @@ function dv(v,x,y,ang,u,al=1,lab=''){
  if(v.turn&&(Math.floor(S.t*7)%2===0)){
   const sx=v.turn>0?w/2-u*.14:-w/2;
   cx.fillStyle='#ffb800';cx.shadowColor='#ffb800';cx.shadowBlur=10;
-  cx.fillRect(sx,-L/2+u*.06,u*.14,u*.16);
-  cx.fillRect(sx,L/2-u*.22,u*.14,u*.16);
-  cx.shadowBlur=0;
+  cx.fillRect(sx,-L/2+u*.06,u*.14,u*.16);cx.fillRect(sx,L/2-u*.22,u*.14,u*.16);cx.shadowBlur=0;
  }
  if(v.door>.02&&v.st!='leave'){const dw=Math.max(2,u*.08);cx.save();cx.globalAlpha=Math.min(1,v.door*1.4);cx.translate(-w/2,-L/2+u*.45);cx.rotate(v.door*1.15);cx.fillStyle='#fff';cx.fillRect(-dw/2,0,dw,u*.45);cx.restore()}
  const ay=-L*.2,ar=u*.22;cx.fillStyle='#fff';cx.strokeStyle='#000a';cx.lineWidth=2;cx.beginPath();cx.moveTo(0,ay-ar);cx.lineTo(ar*.85,ay+ar*.5);cx.lineTo(0,ay+ar*.1);cx.lineTo(-ar*.85,ay+ar*.5);cx.closePath();cx.stroke();cx.fill();
  cx.restore();cx.save();cx.globalAlpha=al;cx.font=`bold ${u*(lab.length>3?.28:.34)}px system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.lineWidth=3;cx.strokeStyle='#000c';cx.strokeText(lab,x,y);cx.fillStyle='#fff';cx.fillText(lab,x,y);cx.restore()}
 function dp(x,y,c,s,bob){cx.fillStyle=COL[c];cx.shadowColor=COL[c];cx.shadowBlur=6;cx.beginPath();cx.arc(x,y-s*.22+bob,s*.15,0,7);cx.fill();rr(x-s*.17,y-s*.05+bob,s*.34,s*.32,s*.1);cx.fill();cx.shadowBlur=0}
 function draw(){
- cx.save();
- cx.clearRect(0,0,W,H);
+ cx.save();cx.clearRect(0,0,W,H);
  if(S.sshake>0){const m=S.sshake*9;cx.translate((Math.random()-.5)*m,(Math.random()-.5)*m)}
  const lR=W-rl,bY=gy+S.rows*cs+cs*.9,rt=roadY-roadH/2,ix=rl+cs*.5,iy=rt+roadH,iw=lR-rl-cs,ih=bY-cs*.5-iy;
  cx.fillStyle='#2e3760';cx.fillRect(0,rt,W,roadH);cx.fillRect(rl-cs*.5,rt,lR-rl+cs,bY+cs*.5-rt);
@@ -942,15 +884,17 @@ function draw(){
   for(let k=0;k<w/12;k++){cx.fillStyle=k%2?'#111':(isVip?(locked?'#553377':'#c35bff'):'#ffd23b');cx.fillRect(x0+k*12,y0,Math.min(12,w-k*12),6)}
   cx.fillStyle=isVip?(locked?'#c35bff88':'#e2a8ff'):'#ffffff55';cx.font='bold 12px system-ui';cx.textAlign='left';
   cx.fillText(isVip?(locked?(save.vipCard>0?'🔒 VIP (klikni · karta)':'🔒 VIP (zamčeno)'):'VIP'):'P'+(i+1),x0+6,y0+h-6)}
- for(const g of S.gs){const x=gx+g.x*cs,y=gy+g.y*cs;cx.fillStyle='#1a1230';cx.strokeStyle='#ff9f3b';cx.lineWidth=2;rr(x+2,y+2,cs-4,cs-4,cs*.15);cx.fill();cx.stroke();
+ function drawGarage(g){const x=gx+g.x*cs,y=gy+g.y*cs;cx.fillStyle='#1a1230';cx.strokeStyle='#ff9f3b';cx.lineWidth=2;rr(x+2,y+2,cs-4,cs-4,cs*.15);cx.fill();cx.stroke();
   cx.save();cx.translate(x+cs/2,y+cs/2);cx.rotate(ANG[g.dir]);cx.fillStyle='#ff9f3b99';cx.beginPath();cx.moveTo(0,-cs*.35);cx.lineTo(cs*.26,-cs*.08);cx.lineTo(-cs*.26,-cs*.08);cx.fill();cx.restore();
   cx.fillStyle='#ffb35c';cx.textAlign='center';cx.textBaseline='middle';cx.font=`bold ${cs*.3}px system-ui`;cx.fillText(g.q.length,x+cs/2,y+cs*.55);cx.font=`${cs*.15}px system-ui`;cx.fillText('GARÁŽ',x+cs/2,y+cs*.82)}
+ for(const g of S.gs)drawGarage(g);
  const vs=[...S.vs].sort((a,b)=>(a.st=='grid'?0:1)-(b.st=='grid'?0:1));
  for(const v of vs){
   if(v.st=='grid'){let[x,y]=vctr(v);if(v.bump){const t=v.bump.t,e=t<.5?t*2:(1-t)*2,o=v.bump.dist*e*e*(3-2*e);x+=DV[v.dir][0]*o;y+=DV[v.dir][1]*o}
    if(v.shake>0){x+=(Math.random()-.5)*cs*.12;y+=(Math.random()-.5)*cs*.12}const gv=()=>dv(v,x,y,ANG[v.dir],cs,1,v.secret?'?':''+v.cap);
-   if(v.em<1){const e=1-(1-v.em)*(1-v.em),s=v.len*cs*(1-e),gc=[gx+(v.gx+.5)*cs,gy+(v.gy+.5)*cs],h=cs/2,d=v.dir;x-=DV[d][0]*s;y-=DV[d][1]*s;cx.save();cx.beginPath();if(d=='U')cx.rect(0,0,W,gc[1]-h);else if(d=='D')cx.rect(0,gc[1]+h,W,H);else if(d=='L')cx.rect(0,0,gc[0]-h,H);else cx.rect(gc[0]+h,0,W,H);cx.clip();gv();cx.restore()}else gv()}
+   if(v.em<1){const e=1-(1-v.em)*(1-v.em),s=v.len*cs*(1-e);x-=DV[v.dir][0]*s;y-=DV[v.dir][1]*s;gv()}else gv()}
   else dv(v,v.x,v.y,v.ang,v.u||su,1,(v.st=='moving'||v.st=='returning')?''+v.cap:v.boarded+'/'+v.cap)}
+ for(const g of S.gs)drawGarage(g);
  const q=S.queue;cx.strokeStyle='#33ffff66';cx.lineWidth=1.5;rr(qx0()-4,by()-bw()*.5,6*bw()+8,bw()+2,10);cx.stroke();
  for(let i=Math.min(15,q.length-1);i>=0;i--){cx.globalAlpha=i<6?1:.75;dp(q[i].x,q[i].y,q[i].c,i<6?bw():bw()*.72,0)}cx.globalAlpha=1;
  if(q.length>16){cx.fillStyle='#e8f0ff';cx.font='bold 14px system-ui';cx.textAlign='left';cx.textBaseline='middle';cx.fillText('+'+(q.length-16),bx(15)+qw()*.7,by())}
@@ -968,61 +912,28 @@ function draw(){
    const[vx,vy]=vctr(v);
    const isFirst=hi===0;
    const pulse=0.5+0.5*Math.sin(S.t*6.5);
+   cx.save();
    if(isFirst){
-    cx.save();
-    cx.strokeStyle='#3dff8f';
-    cx.lineWidth=3+pulse*2.5;
-    cx.shadowColor='#3dff8f';
-    cx.shadowBlur=16;
-    cx.beginPath();
-    cx.arc(vx,vy,cs*(0.42+pulse*0.18),0,Math.PI*2);
-    cx.stroke();
-    cx.fillStyle='#3dff8f';
-    cx.beginPath();
-    cx.arc(vx,vy,cs*0.24,0,Math.PI*2);
-    cx.fill();
-    cx.shadowBlur=0;
-    cx.fillStyle='#07101d';
-    cx.font=`bold ${Math.max(11,cs*0.26)}px system-ui`;
-    cx.textAlign='center';cx.textBaseline='middle';
-    cx.fillText('1',vx,vy+0.5);
-    cx.restore();
+    cx.strokeStyle='#3dff8f';cx.lineWidth=3+pulse*2.5;cx.shadowColor='#3dff8f';cx.shadowBlur=16;
+    cx.beginPath();cx.arc(vx,vy,cs*(0.42+pulse*0.18),0,Math.PI*2);cx.stroke();
+    cx.fillStyle='#3dff8f';cx.beginPath();cx.arc(vx,vy,cs*0.24,0,Math.PI*2);cx.fill();
+    cx.shadowBlur=0;cx.fillStyle='#07101d';cx.font=`bold ${Math.max(11,cs*0.26)}px system-ui`;
+    cx.textAlign='center';cx.textBaseline='middle';cx.fillText('1',vx,vy+0.5);
    }else{
-    cx.save();
-    cx.globalAlpha=0.82-hi*0.18;
-    cx.fillStyle=hi===1?'#ffd23b':'#3ba7ff';
-    cx.shadowColor=cx.fillStyle;
-    cx.shadowBlur=8;
-    cx.beginPath();
-    cx.arc(vx,vy,cs*0.19,0,Math.PI*2);
-    cx.fill();
-    cx.shadowBlur=0;
-    cx.fillStyle='#07101d';
-    cx.font=`bold ${Math.max(10,cs*0.22)}px system-ui`;
-    cx.textAlign='center';cx.textBaseline='middle';
-    cx.fillText(String(hi+1),vx,vy+0.5);
-    cx.restore();
+    cx.globalAlpha=0.82-hi*0.18;cx.fillStyle=hi===1?'#ffd23b':'#3ba7ff';cx.shadowColor=cx.fillStyle;cx.shadowBlur=8;
+    cx.beginPath();cx.arc(vx,vy,cs*0.19,0,Math.PI*2);cx.fill();
+    cx.shadowBlur=0;cx.fillStyle='#07101d';cx.font=`bold ${Math.max(10,cs*0.22)}px system-ui`;
+    cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(hi+1),vx,vy+0.5);
    }
+   cx.restore();
   }
  }
- cx.globalAlpha=1;
- cx.restore();
+ cx.globalAlpha=1;cx.restore();
 }
 /* ---- vstup, klávesové zkratky a smyčka ---- */
 cv.addEventListener('pointerdown',e=>{au();if(!S||S.state!='play')return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
- if(S.evictMode){
-  for(let i=0;i<S.slots.length;i++){const v=S.slots[i];if(!v||v.st!='slot')continue;const w=slotW()+cs*.2,x0=slotX(i)-w/2;if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){evictBus(v);return}}
-  S.evictMode=false;hud();
-  return;
- }
- if(!S.vipUnlocked){
-  const w=slotW()+cs*.2,x0=slotX(4)-w/2;
-  if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){
-   if(save.vipCard>0)unlockVip();
-   else{tone(140,.12,'sawtooth',.35);spark(slotX(4),yBay+cs*.6,'#c35bff',8)}
-   return;
-  }
- }
+ if(S.evictMode){for(let i=0;i<S.slots.length;i++){const v=S.slots[i];if(!v||v.st!='slot')continue;const w=slotW()+cs*.2,x0=slotX(i)-w/2;if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){evictBus(v);return}}S.evictMode=false;hud();return}
+ if(!S.vipUnlocked){const w=slotW()+cs*.2,x0=slotX(4)-w/2;if(px>=x0&&px<=x0+w&&py>=yBay-cs*.15&&py<=yBay+cs*1.35){if(save.vipCard>0)unlockVip();else{tone(140,.12,'sawtooth',.35);spark(slotX(4),yBay+cs*.6,'#c35bff',8)}return}}
  const x=Math.floor((px-gx)/cs),y=Math.floor((py-gy)/cs),m=occ(),v=m.get(x+','+y);
  if(!v||!v.cap||v.st!='grid'||v.bump||v.em<1)return;const s=scan(v,m);
  if(s.blk){v.bump={t:0,dist:s.free*cs+cs*.05,blk:s.blk};tone(160,.1,'square',.4);return}
@@ -1033,18 +944,15 @@ $('mu').onclick=()=>{mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()}
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
- if(k==='r')load(S.l);
- else if(k==='s')shuf();
- else if(k==='m'){mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()}
+ if(k==='r')load(S.l);else if(k==='s')shuf();else if(k==='m'){mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()}
  else if(k==='f'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(err){}}
- else if(k==='e')toggleEvict();
- else if(k==='h')startVisualHint(false);
+ else if(k==='e')toggleEvict();else if(k==='h')startVisualHint(false);
  else if(k==='o'){if($('ov').style.display==='flex'&&!$('ov').querySelector('.shop'))return;openShop();}
  else if(k==='escape'){if(S)S.evictMode=false;ov('');hud()}
 });
 addEventListener('resize',()=>S&&lay());
 let last=0;function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;if(S){upd(dt);draw()}requestAnimationFrame(loop)}
 load(Math.min(save.lvl,MAXL),{countAttempt:false});
-ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRA\u010cOVAT \u2013 \u00farove\u0148 '+save.lvl:'HR\u00c1T'}</button><button onclick="au();openLevelSelect()">Seznam \u00farovn\u00ed</button>`);
+ov(`<div>NEON BUS JAM</div><div style="font-size:15px;max-width:520px;padding:0 14px">Klikni na auto – vyjede po šipce na jedno ze 4 stání a nabere cestující své barvy z bufferu nahoře. Zablokované auto narazí (-3 b.) a vrátí se. ? = tajná barva (+4 b.), GARÁŽ vypouští auta po jednom (+6 b. za vyprázdnění).<br><small>Zkratky: R restart · S promíchat · E vyklidit · O obchod · M zvuk · F celá obrazovka</small></div><button onclick="au();ov('')">${save.lvl>1?'POKRAČOVAT – úroveň '+save.lvl:'HRÁT'}</button><button onclick="au();openLevelSelect()">Seznam úrovní</button>`);
 requestAnimationFrame(loop);
 </script></body></html>
