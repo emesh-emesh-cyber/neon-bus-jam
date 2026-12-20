@@ -2,3 +2,5 @@
 test_levels.js
 *.bak*
 test_runs.js
+*.zip
+node_modules/

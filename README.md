@@ -52,6 +52,11 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.0](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.0)
+- Kód je rozdělený na samostatné soubory: `index.html`, `css/style.css` a skripty ve složce `js/` (jádro, zvuk, solver, generátor, nápověda, rozložení, stav hry, obchod, vozidla, pravidla, aktualizace, vykreslování, ovládání). Hra se chová stejně, vygenerované levely 1 až 50 jsou shodné s verzí v1.4.
+- Kód je přeformátovaný, takže v historii na GitHubu jsou změny čitelné.
+- Automatický test na GitHubu (`.github/workflows/test.yml`): po každém pushi se vygeneruje a ověří solverem všech 50 levelů. Test jde spustit i lokálně příkazem `node tests/levels.test.js`.
+
 ### [v1.4](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v1.4)
 - Série stejné barvy cestujících za sebou jsou nejvýš 3, výjimečně 4. Delší série zůstávají jen na samém konci fronty.
 - Auta vyjíždějící z garáže se při animaci ořezávají, takže nevyčnívají pod garáží a za ní.
