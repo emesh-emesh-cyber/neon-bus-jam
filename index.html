@@ -282,22 +282,25 @@ function showLoader(msg){
 function hideLoader(){
  const el=$('loader');if(el)el.classList.remove('show');
 }
-function buildQueueFromOrder(cand, order, seed, noise=0.35){
- const R=rng(seed);
- const queue=[];
- for(let step=0;step<order.length;step++){
-  const v=order[step];
-  const win=[];
-  for(let k=0;k<v.cap;k++)win.push(v.color);
-  for(const c of win){
-   if(queue.length>=3&&R()<noise){
-    const back=1+Math.floor(R()*Math.min(3,queue.length-1));
-    const idx=queue.length-back;
-    queue.splice(idx,0,{c});
-   }else{
-    queue.push({c});
-   }
+function buildQueueFromOrder(cand, order, seed, noise){
+ const R=rng(seed),maxRun=6,rem=order.map(v=>v.cap),act=[],queue=[];
+ let next=0,last=-1,run=0;
+ const fill=()=>{while(act.length<3&&next<order.length)act.push(next++)};
+ fill();
+ while(act.length){
+  let pool=act.filter(i=>rem[i]>0);
+  if(run>=maxRun){
+   const alt=pool.filter(i=>order[i].color!==last);
+   if(alt.length)pool=alt;
+   else if(next<order.length){act.push(next++);continue}
   }
+  let tot=0;for(const i of pool)tot+=rem[i];
+  let r=R()*tot,pick=pool[pool.length-1];
+  for(const i of pool){r-=rem[i];if(r<0){pick=i;break}}
+  const c=order[pick].color;
+  queue.push({c});rem[pick]--;
+  if(c===last)run++;else{last=c;run=1}
+  if(rem[pick]<=0){act.splice(act.indexOf(pick),1);fill()}
  }
  return queue;
 }
