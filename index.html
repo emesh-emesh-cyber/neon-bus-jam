@@ -264,22 +264,48 @@ function instantiateDesign(snap){
  const queue=snap.queue.map(p=>({c:p.c}));
  return{cols:snap.cols,rows:snap.rows,vs,gs,queue,total:snap.total};
 }
+function buildGuaranteedLevel(l,seed){
+ const R=rng(seed),rn=n=>Math.floor(R()*n);
+ for(let gDrop=0;gDrop<=3;gDrop++){
+  for(let t=0;t<120;t++){
+   const cand=buildCandidate(l,seed+t*7919+gDrop*104729);
+   if(gDrop>0&&cand.gs.length>gDrop){
+    const removed=cand.gs.splice(cand.gs.length-gDrop);
+    for(const g of removed){
+     for(const item of g.q){
+      const dx=DV[g.dir][0],dy=DV[g.dir][1];
+      cand.vs.push(mk(g.x,g.y,g.dir,item.len,item.color,false));
+     }
+    }
+    cand.total=cand.vs.length+cand.gs.reduce((a,g)=>a+g.q.length,0);
+   }
+   const nc=l<2?3:l<4?4:l<8?5:6;
+   const cnt=Array(nc).fill(0);
+   cand.vs.forEach(v=>cnt[v.color]+=v.cap);
+   cand.gs.forEach(g=>g.q.forEach(q=>cnt[q.color]+=CAP[q.len]));
+   cand.queue=[];
+   cnt.forEach((n,c)=>{for(let i=0;i<n;i++)cand.queue.push({c})});
+   for(let i=cand.queue.length-1;i>0;i--){const j=rn(i+1);[cand.queue[i],cand.queue[j]]=[cand.queue[j],cand.queue[i]]}
+   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
+  }
+ }
+ // Poslední záchrana na úrovni l: seřazená fronta podle barev, ale stále plná mřížka a obtížnost úrovně l
+ const cand=buildCandidate(l,seed+999983);
+ const nc=l<2?3:l<4?4:l<8?5:6;
+ const cnt=Array(nc).fill(0);
+ cand.vs.forEach(v=>cnt[v.color]+=v.cap);
+ cand.gs.forEach(g=>g.q.forEach(q=>cnt[q.color]+=CAP[q.len]));
+ cand.queue=[];
+ for(let c=0;c<nc;c++)for(let i=0;i<cnt[c];i++)cand.queue.push({c});
+ return snapshotDesign(cand);
+}
 function createFreshDesign(l){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
- for(let attempt=0;attempt<80;attempt++){
+ for(let attempt=0;attempt<140;attempt++){
   const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
- for(let fallbackAttempt=0;fallbackAttempt<80;fallbackAttempt++){
-  const cand=buildCandidate(Math.max(1,Math.min(l,6)),baseSeed+999983+fallbackAttempt*131071);
-  if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
- }
- const safe=buildCandidate(1,13);
- safe.queue=[];
- const safeCnt=Array(6).fill(0);
- for(const v of safe.vs)safeCnt[v.color]+=v.cap;
- for(let c=0;c<6;c++)for(let i=0;i<safeCnt[c];i++)safe.queue.push({c});
- return snapshotDesign(safe);
+ return buildGuaranteedLevel(l,baseSeed+424243);
 }
 function getLevelDesign(l,forceNew=false){
  const now=Date.now();
