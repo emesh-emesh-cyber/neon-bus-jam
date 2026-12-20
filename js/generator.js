@@ -108,13 +108,15 @@ function buildCandidate(l, seed) {
   }
   return { cols, rows, vs, gs, queue, total: vs.length + gv };
 }
+// Stejná barva po sobě je málo pravděpodobná: váha se násobí touto hodnotou.
+const REPEAT_PENALTY = 0.2;
 function limitRuns(q, R) {
   const rem = {};
   for (const it of q) rem[it.c] = (rem[it.c] || 0) + 1;
   const out = [];
   let last = -1,
     run = 0,
-    lim = 3;
+    lim = R() < 0.12 ? 3 : 2;
   for (let n = q.length; n > 0; n--) {
     let cols = Object.keys(rem).filter((c) => rem[c] > 0);
     if (run >= lim) {
@@ -122,16 +124,24 @@ function limitRuns(q, R) {
       if (alt.length) cols = alt;
     }
     let tot = 0;
-    for (const c of cols) tot += rem[c];
+    for (const c of cols) tot += rem[c] * (+c === last ? REPEAT_PENALTY : 1);
     let r = R() * tot,
       pick = cols[cols.length - 1];
     for (const c of cols) {
-      r -= rem[c];
+      r -= rem[c] * (+c === last ? REPEAT_PENALTY : 1);
       if (r < 0) {
         pick = c;
         break;
       }
     }
+    // Pojistka: barva, které zbývá víc než zbytku fronty dohromady, se zařadí hned,
+    // aby na konci fronty nezůstala dlouhá série stejné barvy.
+    let all = 0;
+    for (const c of cols) all += rem[c];
+    const urgent = cols.find(
+      (c) => rem[c] > (all - rem[c]) * 1.2 + 1 && !(+c === last && run >= lim),
+    );
+    if (urgent !== undefined) pick = urgent;
     pick = +pick;
     rem[pick]--;
     out.push({ c: pick });
@@ -139,7 +149,7 @@ function limitRuns(q, R) {
     else {
       last = pick;
       run = 1;
-      lim = R() < 0.25 ? 4 : 3;
+      lim = R() < 0.12 ? 3 : 2;
     }
   }
   q.length = 0;
@@ -209,7 +219,7 @@ function buildQueueFromOrder(cand, order, seed, noise) {
   let next = 0,
     last = -1,
     run = 0,
-    lim = R() < 0.25 ? 4 : 3;
+    lim = R() < 0.12 ? 3 : 2;
   const fill = () => {
     while (act.length < 3 && next < order.length) act.push(next++);
   };
@@ -219,17 +229,18 @@ function buildQueueFromOrder(cand, order, seed, noise) {
     if (run >= lim) {
       const alt = pool.filter((i) => order[i].color !== last);
       if (alt.length) pool = alt;
-      else if (next < order.length) {
+      else if (next < order.length && act.length < 6) {
         act.push(next++);
         continue;
       }
     }
+    const wt = (i) => rem[i] * (order[i].color === last ? REPEAT_PENALTY : 1);
     let tot = 0;
-    for (const i of pool) tot += rem[i];
+    for (const i of pool) tot += wt(i);
     let r = R() * tot,
       pick = pool[pool.length - 1];
     for (const i of pool) {
-      r -= rem[i];
+      r -= wt(i);
       if (r < 0) {
         pick = i;
         break;
@@ -242,7 +253,7 @@ function buildQueueFromOrder(cand, order, seed, noise) {
     else {
       last = c;
       run = 1;
-      lim = R() < 0.25 ? 4 : 3;
+      lim = R() < 0.12 ? 3 : 2;
     }
     if (rem[pick] <= 0) {
       act.splice(act.indexOf(pick), 1);
@@ -270,7 +281,8 @@ function findExitOrder(cand) {
   }));
   const order = [];
   const total = vs.length + gs.reduce((a, g) => a + g.q.length, 0);
-  let guard = 0;
+  let guard = 0,
+    lastColor = -1;
   while (order.length < total && guard++ < total * 4 + 20) {
     const occ = buildOccBuf(cand.cols, cand.rows, vs, gs);
     for (const g of gs) {
@@ -325,7 +337,15 @@ function findExitOrder(cand) {
       if (v.active && isPathFreeFast(cand.cols, cand.rows, occ, v.hx, v.hy, v.dir)) free.push(v);
     }
     if (!free.length) return null;
-    const pick = free[0];
+    // Největší auta jedou první, barvy se střídají. Na konci fronty tak zůstávají malá auta.
+    let pick = free[0];
+    for (const f of free)
+      if (
+        f.cap > pick.cap ||
+        (f.cap === pick.cap && pick.color === lastColor && f.color !== lastColor)
+      )
+        pick = f;
+    lastColor = pick.color;
     pick.active = false;
     order.push(pick);
   }

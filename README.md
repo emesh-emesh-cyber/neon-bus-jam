@@ -52,6 +52,12 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.2.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.2.1)
+- Cestující ve frontě se víc střídají: stejná barva hned po sobě má nižší pravděpodobnost, série jsou nejvýš 2 a jen výjimečně 3. Samostatný cestující tvoří asi 86 % sérií (dřív 65 %).
+- Největší autobusy odjíždějí dřív a barvy se střídají, takže na konci fronty nezůstávají dlouhé série stejné barvy. Na samém konci fronty se kvůli posledním autům výjimečně vyskytnou série 10 až 13.
+- Stejný seed dává od této verze jiný level než ve v2.2. Dříve uložené rekordy podle seedů se na nová rozložení nevztahují.
+- Nový skript `tests/runs.js` vypíše rozdělení délek sérií stejné barvy ve frontách.
+
 ### [v2.2](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.2)
 - Měří se čas levelu (`⏱` v horní liště). Čas stojí, když je otevřené okno nebo je hra zablokovaná.
 - Hodnocení hvězdami: 3 hvězdy za dohrání bez nárazů do limitu (25 s + 4 s na každé vozidlo), 2 hvězdy za nejvýš dva nárazy, 1 hvězda za jakékoli dohrání. S nápovědou je maximum 1 hvězda.
