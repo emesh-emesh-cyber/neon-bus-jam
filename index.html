@@ -256,6 +256,23 @@ function buildCandidate(l,seed){
  const queue=[];cnt.forEach((n,c)=>{for(let i=0;i<n;i++)queue.push({c})});
  for(let i=queue.length-1;i>0;i--){const j=rn(i+1);[queue[i],queue[j]]=[queue[j],queue[i]]}
  return{cols,rows,vs,gs,queue,total:vs.length+gv}}
+function limitRuns(q,R){
+ const rem={};
+ for(const it of q)rem[it.c]=(rem[it.c]||0)+1;
+ const out=[];
+ let last=-1,run=0,lim=3;
+ for(let n=q.length;n>0;n--){
+  let cols=Object.keys(rem).filter(c=>rem[c]>0);
+  if(run>=lim){const alt=cols.filter(c=>+c!==last);if(alt.length)cols=alt}
+  let tot=0;for(const c of cols)tot+=rem[c];
+  let r=R()*tot,pick=cols[cols.length-1];
+  for(const c of cols){r-=rem[c];if(r<0){pick=c;break}}
+  pick=+pick;rem[pick]--;out.push({c:pick});
+  if(pick===last)run++;else{last=pick;run=1;lim=R()<.25?4:3}
+ }
+ q.length=0;for(const it of out)q.push(it);
+ return q;
+}
 function snapshotDesign(d){
  return{v:2,
   cols:d.cols,
@@ -283,13 +300,13 @@ function hideLoader(){
  const el=$('loader');if(el)el.classList.remove('show');
 }
 function buildQueueFromOrder(cand, order, seed, noise){
- const R=rng(seed),maxRun=6,rem=order.map(v=>v.cap),act=[],queue=[];
- let next=0,last=-1,run=0;
+ const R=rng(seed),rem=order.map(v=>v.cap),act=[],queue=[];
+ let next=0,last=-1,run=0,lim=R()<.25?4:3;
  const fill=()=>{while(act.length<3&&next<order.length)act.push(next++)};
  fill();
  while(act.length){
   let pool=act.filter(i=>rem[i]>0);
-  if(run>=maxRun){
+  if(run>=lim){
    const alt=pool.filter(i=>order[i].color!==last);
    if(alt.length)pool=alt;
    else if(next<order.length){act.push(next++);continue}
@@ -299,7 +316,7 @@ function buildQueueFromOrder(cand, order, seed, noise){
   for(const i of pool){r-=rem[i];if(r<0){pick=i;break}}
   const c=order[pick].color;
   queue.push({c});rem[pick]--;
-  if(c===last)run++;else{last=c;run=1}
+  if(c===last)run++;else{last=c;run=1;lim=R()<.25?4:3}
   if(rem[pick]<=0){act.splice(act.indexOf(pick),1);fill()}
  }
  return queue;
@@ -379,7 +396,7 @@ async function createFreshDesign(l,onProgress){
  const baseSeed=l*7919+13+(Date.now()&0xffff);
  for(let attempt=0;attempt<(l<15?12:3);attempt++){
   if(attempt%3===0){if(onProgress)onProgress(`Ověřuji řešitelnost (${attempt+1}/12)…`);await nextTick();}
-  const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));
+  const cand=buildCandidate(l,baseSeed+attempt*104729+(attempt*7919));limitRuns(cand.queue,rng(baseSeed+attempt*31+7));
   if(solvable(cand.cols,cand.rows,cand.vs,cand.gs,cand.queue,cand.total))return snapshotDesign(cand);
  }
  return await buildGuaranteedLevel(l,baseSeed+424243,onProgress);
@@ -916,7 +933,10 @@ function draw(){
  for(const v of vs){
   if(v.st=='grid'){let[x,y]=vctr(v);if(v.bump){const t=v.bump.t,e=t<.5?t*2:(1-t)*2,o=v.bump.dist*e*e*(3-2*e);x+=DV[v.dir][0]*o;y+=DV[v.dir][1]*o}
    if(v.shake>0){x+=(Math.random()-.5)*cs*.12;y+=(Math.random()-.5)*cs*.12}const gv=()=>dv(v,x,y,ANG[v.dir],cs,1,v.secret?'?':''+v.cap);
-   if(v.em<1){const e=1-(1-v.em)*(1-v.em),s=v.len*cs*(1-e);x-=DV[v.dir][0]*s;y-=DV[v.dir][1]*s;gv()}else gv()}
+   if(v.em<1){const e=1-(1-v.em)*(1-v.em),s=v.len*cs*(1-e);x-=DV[v.dir][0]*s;y-=DV[v.dir][1]*s;
+    if(v.gx!=null){const c0=gx+(v.gx+.5)*cs,c1=gy+(v.gy+.5)*cs,B=2e4;cx.save();cx.beginPath();
+     if(v.dir=='R')cx.rect(c0,-B,B,2*B);else if(v.dir=='L')cx.rect(c0-B,-B,B,2*B);else if(v.dir=='D')cx.rect(-B,c1,2*B,B);else cx.rect(-B,c1-B,2*B,B);
+     cx.clip();gv();cx.restore()}else gv()}else gv()}
   else dv(v,v.x,v.y,v.ang,v.u||su,1,(v.st=='moving'||v.st=='returning')?''+v.cap:v.boarded+'/'+v.cap)}
  for(const g of S.gs)drawGarage(g);
  const q=S.queue;cx.strokeStyle='#33ffff66';cx.lineWidth=1.5;rr(qx0()-4,by()-bw()*.5,6*bw()+8,bw()+2,10);cx.stroke();
