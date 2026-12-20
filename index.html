@@ -30,7 +30,7 @@ button.active{background:#1b5e4a;border-color:#3dff8f;box-shadow:0 0 8px #3dff8f
 </style></head><body>
 <div id="hud"><b>NEON BUS JAM</b><span id="info"></span>
 <button id="pv" title="Předchozí úroveň">◀</button><button id="ls" title="Seznam úrovní">Úrovně</button><button id="nx" title="Další úroveň">▶</button>
-<button id="rs" title="Restart (R)">↻ Restart</button><button id="sh" title="Promíchat frontu (S)">🔀 Promíchat</button>
+<button id="rs" title="Restart (R)">↻ Restart</button><button id="ns" title="Nové rozložení levelu (N)">🎲 Nový seed</button><button id="sh" title="Promíchat frontu (S)">🔀 Promíchat</button>
 <button id="hn" title="Grafická nápověda (H)">💡 Nápověda</button>
 <button id="ev" title="Vyklidit stání (E)">🚪 Vyklidit (0)</button>
 <button id="sp" title="Obchod (O)">🛒 Obchod</button>
@@ -470,8 +470,15 @@ function solveLiveMoves(){
  }
  return{status:'none',moves:[]};
 }
+function markHinted(){
+ if(!S||S.hintUsed)return;
+ S.hintUsed=true;
+ const d=save.designs[S.l];
+ if(d){d.hinted=true;persist()}
+}
 function refreshHints(showToast=false){
  if(!S||!S.hintMode||S.state=='won'){return}
+ markHinted();
  const res=solveLiveMoves();
  S.hintStatus=res.status;
  if(res.status==='solved'){
@@ -524,6 +531,7 @@ function skipStuckLevel(){
  load(S.l+1,{countAttempt:false});
 }
 function generateNewLayoutForCurrentLevel(){
+ if(S&&S.state=='play'&&S.left>0&&!confirm('Nové rozložení? Rozehraný postup v tomto levelu se ztratí.'))return;
  if(!S)return;
  load(S.l,{forceNewDesign:true,countAttempt:true});
 }
@@ -591,6 +599,7 @@ async function load(l,opts={}){
  const slots=Array(5).fill(null);
  const prevHint=!!(S&&S.l===l&&(save.attempts[l]||0)>=10&&S.hintMode);
  S=Object.assign(design,{l,vipUnlocked:false,slots,walkers:[],parts:[],floats:[],left:0,state:'play',lastStuckReason:'',shuf:0,shufUsed:0,shufCap:3,t:0,dt:0,ck:0,score:0,combo:0,comboT:0,evictMode:false,hintMode:prevHint,hintMoves:[],hintStatus:'',sshake:0});
+ S.hintUsed=!!(save.designs[l]&&save.designs[l].hinted);
  lay();reveal();if(S.hintMode)refreshHints(false);hud();ov('');
 }
 function hud(){
@@ -804,15 +813,15 @@ function checkWinPossibleAfterBonus(bonusName){
 function stuck(){if(S.evictMode||S.walkers.length||S.vs.some(v=>v.st=='moving'||v.bump||v.st=='full'||v.st=='leave'||v.st=='returning'))return 0;if(S.slots.some((s,i)=>!s&&(i<4||S.vipUnlocked)))return 0;const b=S.queue.slice(0,6);return!S.slots.some(v=>v&&v.boarded+v.res<v.cap&&b.some(p=>p.c==v.color))}
 function assist(){return 0}
 function showWinOverlay(){
- const isBest=save.best[S.l]===S.score;
- ov(`<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${isBest?' (nový rekord!)':''} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div><div>${S.l<MAXL?'<button onclick="nextL()">Další úroveň ▶</button>':'Dohráli jste všech 50 úrovní!'}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">Znovu</button></div>`);
+ const isBest=!S.hintUsed&&save.best[S.l]===S.score;
+ ov(`<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed?' (s nápovědou – body se nezapočítávají)':isBest?' (nový rekord!)':''} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div><div>${S.l<MAXL?'<button onclick="nextL()">Další úroveň ▶</button>':'Dohráli jste všech 50 úrovní!'}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l)">Znovu</button></div>`);
 }
 function win(){if(S.state!='play')return;S.state='won';
  const lvlBonus=8*S.l+S.shuf*2;
  addScore(lvlBonus,W/2,H*.35,'#ffd23b','+'+lvlBonus+' BONUS');
  const isBest=!save.best[S.l]||S.score>save.best[S.l];
- if(isBest)save.best[S.l]=S.score;
- save.pts+=S.score;
+ if(isBest&&!S.hintUsed)save.best[S.l]=S.score;
+ if(!S.hintUsed)save.pts+=S.score;
  save.max=Math.max(save.max,Math.min(MAXL,S.l+1));
  delete save.designs[S.l];
  delete save.attempts[S.l];
@@ -953,7 +962,7 @@ cv.addEventListener('pointerdown',e=>{au();if(!S||S.state!='play')return;const r
  if(!v||!v.cap||v.st!='grid'||v.bump||v.em<1)return;const s=scan(v,m);
  if(s.blk){v.bump={t:0,dist:s.free*cs+cs*.05,blk:s.blk};tone(160,.1,'square',.4);return}
  const si=S.slots.findIndex((s,i)=>s===null&&(i<4||S.vipUnlocked));if(si<0){tone(90,.2,'sawtooth',.5);spark(W/2,bufH+slotH/2,'#f44',12);return}launch(v,si)});
-$('pv').onclick=()=>load(Math.max(1,S.l-1),{countAttempt:false});$('ls').onclick=openLevelSelect;$('nx').onclick=()=>load(Math.min(save.max,MAXL,S.l+1),{countAttempt:false});$('rs').onclick=()=>load(S.l);$('sh').onclick=shuf;
+$('pv').onclick=()=>load(Math.max(1,S.l-1),{countAttempt:false});$('ls').onclick=openLevelSelect;$('nx').onclick=()=>load(Math.min(save.max,MAXL,S.l+1),{countAttempt:false});$('rs').onclick=()=>load(S.l);$('ns').onclick=generateNewLayoutForCurrentLevel;$('sh').onclick=shuf;
 $('ev').onclick=toggleEvict;$('hn').onclick=()=>startVisualHint(false);$('sp').onclick=openShop;
 $('mu').onclick=()=>{mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()};
 $('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
@@ -961,7 +970,7 @@ addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if(k==='r')load(S.l);else if(k==='s')shuf();else if(k==='m'){mute=!mute;$('mu').textContent=mute?'🔇':'🔊';updEng()}
  else if(k==='f'){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(err){}}
- else if(k==='e')toggleEvict();else if(k==='h')startVisualHint(false);
+ else if(k==='n')generateNewLayoutForCurrentLevel();else if(k==='e')toggleEvict();else if(k==='h')startVisualHint(false);
  else if(k==='o'){if($('ov').style.display==='flex'&&!$('ov').querySelector('.shop'))return;openShop();}
  else if(k==='escape'){if(S)S.evictMode=false;ov('');hud()}
 });
