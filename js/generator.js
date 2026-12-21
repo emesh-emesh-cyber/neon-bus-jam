@@ -131,22 +131,23 @@ function buildCandidate(l, seed) {
   return { cols, rows, vs, gs, queue, total: vs.length + gv };
 }
 // Fronta se skládá po blocích stejné barvy: běžně 3 až 4 za sebou, vzácně 2, 5 nebo 6.
-function blockLen(R) {
+function blockLen(R, nc) {
   const r = R();
-  return r < 0.08 ? 2 : r < 0.45 ? 3 : r < 0.82 ? 4 : r < 0.95 ? 5 : 6;
+  // Méně barev: o něco delší bloky, ať to nevypadá jako ping-pong. Víc barev: kratší, častější změna.
+  if (nc <= 4) return r < 0.04 ? 1 : r < 0.3 ? 2 : r < 0.72 ? 3 : r < 0.95 ? 4 : 5;
+  return r < 0.06 ? 1 : r < 0.42 ? 2 : r < 0.85 ? 3 : 4;
 }
 // Barva dalšího bloku: nikdy stejná jako předchozí blok a většinou ani jedna z posledních dvou,
 // aby se dvě barvy nestřídaly donekonečna. Váha barvy odpovídá tomu, kolik cestujících zbývá.
 function pickBlockColor(cols, weightOf, hist, R) {
   let cand = cols.filter((c) => c !== hist[0]);
   if (!cand.length) cand = cols;
-  const fresh = cand.filter((c) => !hist.includes(c));
-  if (fresh.length && R() < 0.85) cand = fresh;
+  const w = (c) => weightOf(c) * (c === hist[1] ? 0.15 : 1);
   let tot = 0;
-  for (const c of cand) tot += weightOf(c);
+  for (const c of cand) tot += w(c);
   let r = R() * tot;
   for (const c of cand) {
-    r -= weightOf(c);
+    r -= w(c);
     if (r < 0) return c;
   }
   return cand[cand.length - 1];
@@ -154,7 +155,8 @@ function pickBlockColor(cols, weightOf, hist, R) {
 function limitRuns(q, R) {
   const rem = {};
   for (const it of q) rem[it.c] = (rem[it.c] || 0) + 1;
-  const out = [],
+  const nc = Object.keys(rem).length,
+    out = [],
     hist = [];
   while (out.length < q.length) {
     const cols = Object.keys(rem)
@@ -165,7 +167,7 @@ function limitRuns(q, R) {
     // Barva, které zbývá víc než zbytku fronty dohromady, se zařadí hned (jinak by zůstala na konci).
     const urgent = cols.find((c) => rem[c] > (all - rem[c]) * 1.2 + 1 && c !== hist[0]);
     const color = urgent !== undefined ? urgent : pickBlockColor(cols, (c) => rem[c], hist, R);
-    let len = Math.min(blockLen(R), rem[color]);
+    let len = Math.min(blockLen(R, nc), rem[color]);
     if (rem[color] - len === 1) len++; // osamělý zbytek patří do bloku, ne na vlastní místo
     for (let k = 0; k < len; k++) out.push({ c: color });
     rem[color] -= len;
@@ -238,26 +240,24 @@ function buildQueueFromOrder(cand, order, seed, noise) {
     queue = [],
     hist = [];
   let next = 0;
-  // Aktivní jsou aspoň 3 auta a pokud je to možné i 3 různé barvy (max. 5 aut), jinak by se jen střídaly dvě.
+  // Aktivní jsou nejvýš 4 auta (tolik je stání), takže pořadí odjezdů vždy vede k řešení.
+  const nc = new Set(order.map((v) => v.color)).size,
+    ACT = Math.min(4, nc);
   const fill = () => {
-    while (next < order.length) {
-      const distinct = new Set(act.map((i) => order[i].color)).size;
-      if (act.length >= 3 && (distinct >= 3 || act.length >= 5)) break;
-      act.push(next++);
-    }
+    while (act.length < ACT && next < order.length) act.push(next++);
   };
   fill();
   while (act.length) {
     const pool = act.filter((i) => rem[i] > 0);
     const cols = [...new Set(pool.map((i) => order[i].color))];
     // Zbývá jediná barva a ta právě skončila blokem: přidáme další auto, ať se může střídat.
-    if (cols.length === 1 && cols[0] === hist[0] && next < order.length && act.length < 6) {
+    if (cols.length === 1 && cols[0] === hist[0] && next < order.length && act.length < 4) {
       act.push(next++);
       continue;
     }
     const weightOf = (c) => pool.reduce((t, i) => t + (order[i].color === c ? rem[i] : 0), 0);
     const color = pickBlockColor(cols, weightOf, hist, R);
-    let len = blockLen(R);
+    let len = blockLen(R, nc);
     while (len > 0) {
       const i = act.find((j) => rem[j] > 0 && order[j].color === color);
       if (i === undefined) break;
@@ -294,7 +294,7 @@ function findExitOrder(cand) {
   const order = [];
   const total = vs.length + gs.reduce((a, g) => a + g.q.length, 0);
   let guard = 0,
-    lastColor = -1;
+    recent = [];
   while (order.length < total && guard++ < total * 4 + 20) {
     const occ = buildOccBuf(cand.cols, cand.rows, vs, gs);
     for (const g of gs) {
@@ -350,14 +350,12 @@ function findExitOrder(cand) {
     }
     if (!free.length) return null;
     // Největší auta jedou první, barvy se střídají. Na konci fronty tak zůstávají malá auta.
+    // Přednost má barva, která nebyla mezi posledními třemi odjezdy (pestrost fronty), potom větší auto.
+    const score = (f) => (recent.includes(f.color) ? 0 : 1000) + f.cap;
     let pick = free[0];
-    for (const f of free)
-      if (
-        f.cap > pick.cap ||
-        (f.cap === pick.cap && pick.color === lastColor && f.color !== lastColor)
-      )
-        pick = f;
-    lastColor = pick.color;
+    for (const f of free) if (score(f) > score(pick)) pick = f;
+    recent.push(pick.color);
+    if (recent.length > 3) recent.shift();
     pick.active = false;
     order.push(pick);
   }

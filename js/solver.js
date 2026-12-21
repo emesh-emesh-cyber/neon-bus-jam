@@ -120,35 +120,40 @@ function slotOrderKey(slots) {
 function simStepFast(cols, rows, gridVs, gs, slots, q, left) {
   let changed = true,
     occ = null;
+  const ord = [];
+  for (let i = 0; i < slots.length; i++) {
+    const s0 = slots[i];
+    if (s0 && s0.color >= 0) ord.push(i);
+  }
+  // Cestující nastupují nejdřív do auta, které vyjelo dřív (FIFO): výsledek nezávisí na časování.
+  ord.sort((a, b) => (slots[a].seq || 0) - (slots[b].seq || 0) || a - b);
   while (changed) {
     changed = false;
-    const ord = [];
-    for (let i = 0; i < slots.length; i++) {
-      const s0 = slots[i];
-      if (s0 && s0.color >= 0) ord.push(i);
-    }
-    // Cestující nastupují nejdřív do auta, které vyjelo dřív (FIFO): výsledek nezávisí na časování.
-    ord.sort((a, b) => (slots[a].seq || 0) - (slots[b].seq || 0) || a - b);
-    for (const i of ord) {
-      const s = slots[i];
-      while (s.boarded < s.cap) {
-        let found = -1;
-        const lim = q.length < 6 ? q.length : 6;
-        for (let k = 0; k < lim; k++) {
-          if (q[k] === s.color) {
-            found = k;
-            break;
-          }
-        }
-        if (found < 0) break;
-        q.splice(found, 1);
-        s.boarded++;
-        changed = true;
-      }
+    // Strictně podle priority: po každém nastoupení se začíná znovu od nejstaršího auta, protože
+    // nastoupení odkryje dalšího cestujícího ve frontě a ten patří nejstaršímu vhodnému autu (jako ve hře).
+    for (let k = 0; k < ord.length; k++) {
+      const i = ord[k],
+        s = slots[i];
+      if (!s) continue;
       if (s.boarded >= s.cap) {
         slots[i] = null;
         left++;
         changed = true;
+        continue;
+      }
+      const lim = q.length < 6 ? q.length : 6;
+      let found = -1;
+      for (let j = 0; j < lim; j++) {
+        if (q[j] === s.color) {
+          found = j;
+          break;
+        }
+      }
+      if (found >= 0) {
+        q.splice(found, 1);
+        s.boarded++;
+        changed = true;
+        k = -1;
       }
     }
     if (gs.length) {

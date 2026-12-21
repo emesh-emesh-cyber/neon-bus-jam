@@ -4,7 +4,7 @@ Neonová logická hra inspirovaná žánrem Parking Jam / Bus Jam. Hráč posíl
 
 Generování levelů a fronty cestujících
 
-Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Fronta cestujících se skládá po blocích stejné barvy: běžně 3 až 4 za sebou, vzácněji 2, 5 nebo 6. Barva dalšího bloku nikdy není stejná jako předchozí a většinou ani jedna z posledních dvou, takže se dvě barvy nestřídají donekonečna. Na začátku fronty jsou aktivní aspoň tři různé barvy, pokud to vozidla dovolí. Pokud zbývající skladba fronty jiné pořadí neumožňuje (typicky na samém konci), může se barva opakovat nebo střídat.
+Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Fronta cestujících se skládá po blocích stejné barvy. Běžně jsou to 2 až 3 cestující za sebou, občas 4 (u levelů s méně barvami o něco delší bloky). Barva dalšího bloku nikdy není stejná jako předchozí a barva z bloku před ním má sníženou pravděpodobnost, takže se dvě barvy nestřídají donekonečna. Pořadí, v jakém auta odjíždějí z mřížky, střídá barvy, takže jsou ve frontě naráz až čtyři různé barvy (víc není kvůli čtyřem stáním). Pokud zbývající skladba fronty jiné pořadí neumožňuje (typicky na samém konci), může se barva opakovat nebo střídat.
 
 Ovládání a zkratky
 
@@ -55,6 +55,13 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 ## Historie verzí
 
 Každá verze odpovídá git tagu v repozitáři.
+
+### [v2.3.2](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3.2)
+- Fronta cestujících má pestřejší a kratší bloky: série 2 až 3 tvoří asi 78 %, čtyřka asi 12 % a delší téměř nejsou. Na vyšších levelech je v prvních 30 cestujících v průměru 4,8 různé barvy (dřív 3) a střídání dvou barev (A-B-A) kleslo z asi 44 % na 13 %. Délka bloků závisí na počtu barev v levelu.
+- Pořadí odjezdů aut z mřížky střídá barvy a aktivní jsou nejvýš 4 auta, takže fronta vždy vede k řešení.
+- Oprava solveru: cestující se přidělovali autům stejné barvy v jedné konkrétní situaci jinak než ve hře (když nastoupení jednoho cestujícího odkrylo dalšího, sebralo ho mladší auto dřív než starší). Solver mohl hlásit řešitelný level, který se podle pravidel hry nedal dohrát. Chyba byla i ve verzích v2.3 a v2.3.1 a projevovala se vzácně.
+- Test dlouhých sérií sleduje, jak často se objeví dlouhá série mimo konec fronty (vzácně, když jsou všechna čtyři aktivní auta stejné barvy), a ne každý výskyt zvlášť.
+- Stejný seed dává jiný level než ve v2.3.1.
 
 ### [v2.3.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3.1)
 - Fronta cestujících se skládá po blocích stejné barvy: běžně 3 až 4 za sebou (asi 64 % sérií), vzácněji 2, 5 nebo 6. Střídání dvou barev (A-B-A) kleslo z asi 44 % na 8,5 % a fronta už skoro nikdy nezačíná střídáním dvou barev (1 z 50 levelů, dřív 14).

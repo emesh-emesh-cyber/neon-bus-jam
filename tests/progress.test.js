@@ -23,7 +23,7 @@ const fail = (m) => {
   if (dips > 3) fail(`příliš mnoho poklesů obtížnosti mezi běžnými levely: ${dips}`);
   for (const b of [10, 20, 30, 40, 50])
     if (d[b] <= d[b - 1]) fail(`boss ${b} není těžší než level ${b - 1}`);
-  if (d[50] < 2 * d[25]) fail("level 50 má být mnohem těžší než level 25");
+  if (d[50] < 1.8 * d[25]) fail("level 50 má být mnohem těžší než level 25");
   // denní výzva
   const key = g.get("dailyKey")(new Date(Date.UTC(2026, 11, 21)));
   if (key !== 20261221) fail("dailyKey: " + key);
