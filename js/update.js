@@ -94,22 +94,17 @@ function upd(dt) {
   S.dt += dt;
   if (S.dt > 0.12) {
     S.dt = 0;
-    const rem = (o) => o.cap - o.boarded - o.res;
+    // Pravidlo shodné se solverem: cestující nastupují do auta, které vyjelo dřív (i když ještě jede).
+    const waitsFor = (o, v) =>
+      o &&
+      o !== v &&
+      (o.st == "slot" || o.st == "moving") &&
+      o.color === v.color &&
+      o.boarded + (o.res || 0) < o.cap &&
+      (o.seq || 0) < (v.seq || 0);
     for (const v of S.slots) {
       if (!v || v.st != "slot" || v.boarded + v.res >= v.cap) continue;
-      const vi = S.slots.indexOf(v);
-      if (
-        S.slots.some(
-          (o, oi) =>
-            o &&
-            o !== v &&
-            o.st == "slot" &&
-            o.color === v.color &&
-            rem(o) > 0 &&
-            (rem(o) < rem(v) || (rem(o) === rem(v) && oi < vi)),
-        )
-      )
-        continue;
+      if (S.slots.some((o) => waitsFor(o, v))) continue;
       const i = S.queue
         .slice(0, 6)
         .findIndex(

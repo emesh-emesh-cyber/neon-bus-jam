@@ -52,6 +52,15 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.3](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3)
+- Obtížnost roste s číslem levelu: každý level má cílovou obtížnost (počet aut, garáže, tajná a největší auta, počet barev) a generátor vybere z 120 kandidátů ten nejbližší cíli a ověří ho solverem.
+- Každý 10. level je **👑 BOSS**: větší mřížka, o čtvrtinu víc aut a víc garáží, pravidla stejná. Bonus za dohrání je dvojnásobný.
+- Nové tlačítko **📅 Denní**: velká denní výzva se seedem společným pro všechny hráče (podle data v UTC). Hraje se mimo kampaň, nemění postup v levelech. Body se dávají jen za první dohrání dne bez nápovědy, čas a hvězdy se ukládají jako u ostatních seedů.
+- Oprava nesplnitelných levelů při hraní podle nápovědy: solver a hra nastupovaly do aut stejné barvy podle různých pravidel, takže řešení nalezené solverem se mohlo při skutečném časování rozpadnout. Cestující teď nastupují do auta, které vyjelo dřív (i když ještě jede do stání). Toto pravidlo nahrazuje dřívější „auto s nejmenším zbytkem kapacity" z v1.1.
+- Jasnější barvy: žlutá je citronová a oranžová sytější, aby spolu nesplývaly.
+- Nové testy v `tests/`: obtížnost a denní výzva (`progress.test.js`), hra s náhodným časováním (`realplay.test.js`) a skutečný herní kód po snímcích (`engine.test.js`). Běží i na GitHubu.
+- Stejný seed dává od této verze jiný level než ve v2.2.1 (změnilo se generování), starší rekordy podle seedů se k novým rozložením nevztahují.
+
 ### [v2.2.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.2.1)
 - Cestující ve frontě se víc střídají: stejná barva hned po sobě má nižší pravděpodobnost, série jsou nejvýš 2 a jen výjimečně 3. Samostatný cestující tvoří asi 86 % sérií (dřív 65 %).
 - Největší autobusy odjíždějí dřív a barvy se střídají, takže na konci fronty nezůstávají dlouhé série stejné barvy. Na samém konci fronty se kvůli posledním autům výjimečně vyskytnou série 10 až 13.

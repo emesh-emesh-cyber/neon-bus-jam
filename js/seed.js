@@ -2,6 +2,12 @@ function openSeedDialog() {
   if (!S) return;
   S.evictMode = false;
   hud();
+  if (S.daily) {
+    ov(
+      `<div class="shop"><h3>📅 Denní výzva</h3><div>Seed dnešní výzvy: <b style="color:#3ff">${S.seed}</b></div>${seedRecordHtml()}<div style="font-size:13px;color:#9bb0e8">Seed je pro všechny hráče stejný a mění se o půlnoci UTC.</div><button class="shop-close" onclick="ov('')">Zavřít</button></div>`,
+    );
+    return;
+  }
   ov(`<div class="shop"><h3>🔢 Seed úrovně ${S.l}</h3>
    <div>Aktuální seed: <b style="color:#3ff">${S.seed != null ? S.seed : "neznámý (starší uložení)"}</b></div>
    ${seedRecordHtml()}

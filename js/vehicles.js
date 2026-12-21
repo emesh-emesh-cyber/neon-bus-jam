@@ -361,6 +361,7 @@ function launch(v, _) {
   v.st = "moving";
   v.si = si;
   S.slots[si] = v;
+  v.seq = ++S.seqCounter;
   v.pts = best.r.pts;
   v.J = best.r.J;
   v.jd = best.r.jd;

@@ -54,9 +54,10 @@ cv.addEventListener("pointerdown", (e) => {
 $("pv").onclick = () => load(Math.max(1, S.l - 1), { countAttempt: false });
 $("ls").onclick = openLevelSelect;
 $("nx").onclick = () => load(Math.min(save.max, MAXL, S.l + 1), { countAttempt: false });
-$("rs").onclick = () => load(S.l);
+$("rs").onclick = () => load(S.l, { daily: S.daily });
 $("ns").onclick = generateNewLayoutForCurrentLevel;
 $("sd").onclick = openSeedDialog;
+$("dl").onclick = openDaily;
 $("cb").onclick = () => {
   save.cb = !save.cb;
   persist();
@@ -81,7 +82,7 @@ $("fs").onclick = () => {
 addEventListener("keydown", (e) => {
   if (e.target && e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
-  if (k === "r") load(S.l);
+  if (k === "r") load(S.l, { daily: S.daily });
   else if (k === "s") shuf();
   else if (k === "m") {
     mute = !mute;

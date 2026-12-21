@@ -14,5 +14,11 @@ jobs:
         run: node tests/seed.test.js
       - name: Hodnocení a rekordy
         run: node tests/scoring.test.js
+      - name: Obtížnost, bossové a denní výzva
+        run: node tests/progress.test.js
+      - name: Hra s náhodným časováním (solver = skutečná pravidla)
+        run: node tests/realplay.test.js 2
+      - name: Skutečný engine hry (dohrání řešení po snímcích)
+        run: node tests/engine.test.js 1,8,10,19,30,40,51
       - name: Generování a ověření levelů 1-50
         run: node tests/levels.test.js 2

@@ -57,6 +57,7 @@ function canStillWinFromCurrentState() {
       key += "|G";
       for (let i = 0; i < cur.gs.length; i++) key += cur.gs[i].q.length + ",";
     }
+    key += "|P" + slotOrderKey(cur.slots);
     if (seen.has(key)) continue;
     seen.add(key);
     steps++;
@@ -73,9 +74,9 @@ function canStillWinFromCurrentState() {
         : [];
       const nq = cur.q.slice();
       const nslots = cur.slots.map((s) =>
-        s ? { color: s.color, cap: s.cap, boarded: s.boarded } : null,
+        s ? { color: s.color, cap: s.cap, boarded: s.boarded, seq: s.seq } : null,
       );
-      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0 };
+      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0, seq: nextSeq(cur.slots) };
       const nleft = simStepFast(S.cols, S.rows, nvs, ngs, nslots, nq, cur.left);
       if (nleft >= st.remainingTotal) return true;
       stack.push({ vs: nvs, gs: ngs, slots: nslots, q: nq, left: nleft });
@@ -93,7 +94,7 @@ function showStuckOverlay(reason) {
     (S.l < MAXL ? '<button onclick="skipStuckLevel()">Přeskočit level ▶</button>' : "");
   const attInfo = `<div style="font-size:14px;color:#9bb0e8">Pokus v tomto rozložení: <b>${att}</b>${att < 10 ? " · návod postupu se odemkne po 10. pokusu" : ""}</div>`;
   ov(
-    `<div>${reason}</div>${attInfo}<div>${S.shuf > 0 && S.shufUsed < S.shufCap ? '<button onclick="shuf()">Promíchat frontu (' + S.shuf + ")</button>" : ""}${save.evictTok > 0 ? "<button onclick=\"ov('');toggleEvict()\">Vyklidit stání (" + save.evictTok + ")</button>" : ""}${!S.vipUnlocked && save.vipCard > 0 ? "<button onclick=\"ov('');unlockVip()\">Odemknout VIP (" + save.vipCard + ")</button>" : ""}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l)">Restart</button></div>`,
+    `<div>${reason}</div>${attInfo}<div>${S.shuf > 0 && S.shufUsed < S.shufCap ? '<button onclick="shuf()">Promíchat frontu (' + S.shuf + ")</button>" : ""}${save.evictTok > 0 ? "<button onclick=\"ov('');toggleEvict()\">Vyklidit stání (" + save.evictTok + ")</button>" : ""}${!S.vipUnlocked && save.vipCard > 0 ? "<button onclick=\"ov('');unlockVip()\">Odemknout VIP (" + save.vipCard + ")</button>" : ""}${guideBtn}<button onclick="openShop()">Obchod</button><button onclick="load(S.l, { daily: S.daily })">Restart</button></div>`,
   );
 }
 function checkWinPossibleAfterBonus(bonusName) {
@@ -125,17 +126,22 @@ function assist() {
 function showWinOverlay() {
   const isBest = !S.hintUsed && save.best[S.l] === S.score;
   ov(
-    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div>${resultHtml()}<div>${S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l,{forceNewDesign:true,seed:S.seed,countAttempt:true})">Znovu tento seed</button></div>`,
+    `<div>✔ Úroveň ${S.l} splněna!</div><div style="font-size:16px">Skóre kola: <b style="color:#3dff8f">${S.score}</b>${S.hintUsed ? " (s nápovědou – body se nezapočítávají)" : isBest ? " (nový rekord!)" : ""} · Celkem na účtu: <b style="color:#ffd23b">${save.pts}</b></div>${resultHtml()}<div>${S.daily ? '<button onclick="load(Math.min(save.max,MAXL),{countAttempt:false})">Zpět do kampaně</button>' : S.l < MAXL ? '<button onclick="nextL()">Další úroveň ▶</button>' : "Dohráli jste všech 50 úrovní!"}<button onclick="openShop()">🛒 Obchod</button><button onclick="load(S.l,{forceNewDesign:true,seed:S.seed,countAttempt:true,daily:S.daily})">Znovu tento seed</button></div>`,
   );
 }
 function win() {
   if (S.state != "play") return;
   S.state = "won";
-  const lvlBonus = 8 * S.l + S.shuf * 2;
+  const lvlBonus = (8 * Math.min(S.l, MAXL) + S.shuf * 2) * (S.boss ? 2 : 1);
   addScore(lvlBonus, W / 2, H * 0.35, "#ffd23b", "+" + lvlBonus + " BONUS");
   const isBest = !save.best[S.l] || S.score > save.best[S.l];
   if (isBest && !S.hintUsed) save.best[S.l] = S.score;
-  if (!S.hintUsed) save.pts += S.score;
+  if (S.daily) {
+    if (!S.hintUsed && save.dailyDone !== dailyKey()) {
+      save.pts += S.score;
+      save.dailyDone = dailyKey();
+    }
+  } else if (!S.hintUsed) save.pts += S.score;
   const stars = starsFor(S.bumps, S.play, S.total, !!S.hintUsed);
   S.result = { stars, time: S.play, bumps: S.bumps, rec: null, newTime: false };
   if (!S.hintUsed) {
@@ -143,7 +149,7 @@ function win() {
     S.result.rec = u.rec;
     S.result.newTime = u.newTime;
   }
-  save.max = Math.max(save.max, Math.min(MAXL, S.l + 1));
+  if (!S.daily) save.max = Math.max(save.max, Math.min(MAXL, S.l + 1));
   delete save.designs[S.l];
   delete save.attempts[S.l];
   S.hintMode = false;

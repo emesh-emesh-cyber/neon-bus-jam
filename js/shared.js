@@ -2,6 +2,8 @@
 const DV = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] },
   ANG = { U: 0, R: Math.PI / 2, D: Math.PI, L: -Math.PI / 2 },
   CAP = { 2: 5, 3: 12, 4: 40 };
+const DAILY_LEVEL = 51; // pomocné číslo levelu pro denní výzvu (mimo kampaň 1-50)
+const isBossLevel = (l) => l % 10 === 0 || l > 50;
 let idc = 0;
 function rng(a) {
   return () => {

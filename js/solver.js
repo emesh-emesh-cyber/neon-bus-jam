@@ -97,6 +97,26 @@ function mk(hx, hy, dir, len, color, secret, gid = null) {
     turn: 0,
   };
 }
+function nextSeq(slots) {
+  let m = 0;
+  for (const s of slots) if (s && (s.seq || 0) > m) m = s.seq;
+  return m + 1;
+}
+// Pořadí aut stejné barvy ve stáních ovlivňuje, kdo nastupuje první, proto patří do klíče stavu.
+function slotOrderKey(slots) {
+  let k = "";
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (!s) continue;
+    let r = 0;
+    for (let j = 0; j < slots.length; j++) {
+      const o = slots[j];
+      if (o && j !== i && o.color === s.color && (o.seq || 0) < (s.seq || 0)) r++;
+    }
+    k += r;
+  }
+  return k;
+}
 function simStepFast(cols, rows, gridVs, gs, slots, q, left) {
   let changed = true,
     occ = null;
@@ -107,9 +127,8 @@ function simStepFast(cols, rows, gridVs, gs, slots, q, left) {
       const s0 = slots[i];
       if (s0 && s0.color >= 0) ord.push(i);
     }
-    ord.sort(
-      (a, b) => slots[a].cap - slots[a].boarded - (slots[b].cap - slots[b].boarded) || a - b,
-    );
+    // Cestující nastupují nejdřív do auta, které vyjelo dřív (FIFO): výsledek nezávisí na časování.
+    ord.sort((a, b) => (slots[a].seq || 0) - (slots[b].seq || 0) || a - b);
     for (const i of ord) {
       const s = slots[i];
       while (s.boarded < s.cap) {
@@ -169,7 +188,7 @@ function simStepFast(cols, rows, gridVs, gs, slots, q, left) {
   }
   return left;
 }
-function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
+function solvable(cols, rows, vsInit, gsInit, queueInit, total, withMoves) {
   const startVs = vsInit.map((v) => ({
     hx: v.hx,
     hy: v.hy,
@@ -188,7 +207,7 @@ function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
   const startQ = queueInit.map((p) => p.c);
   const startSlots = [null, null, null, null];
   const startLeft = simStepFast(cols, rows, startVs, startGs, startSlots, startQ, 0);
-  if (startLeft >= total) return true;
+  if (startLeft >= total) return withMoves ? { moves: [] } : true;
   const seen = new Set();
   const open = new MaxHeap();
   open.push({
@@ -198,13 +217,14 @@ function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
     q: startQ,
     left: startLeft,
     depth: 0,
+    moves: withMoves ? [] : null,
     score: startLeft * 80,
   });
   let steps = 0;
   const MAX_STEPS = 6000;
   while (open.length && steps < MAX_STEPS) {
     const cur = open.pop();
-    if (cur.left >= total) return true;
+    if (cur.left >= total) return withMoves ? { moves: cur.moves } : true;
     let key = cur.left + "|";
     for (let i = 0; i < 4; i++) {
       const s = cur.slots[i];
@@ -219,6 +239,7 @@ function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
       key += "|G";
       for (let i = 0; i < cur.gs.length; i++) key += cur.gs[i].q.length + ",";
     }
+    key += "|P" + slotOrderKey(cur.slots);
     if (seen.has(key)) continue;
     seen.add(key);
     steps++;
@@ -236,11 +257,12 @@ function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
       const nq = cur.q.slice();
       const qBefore = nq.length;
       const nslots = cur.slots.map((s) =>
-        s ? { color: s.color, cap: s.cap, boarded: s.boarded } : null,
+        s ? { color: s.color, cap: s.cap, boarded: s.boarded, seq: s.seq } : null,
       );
-      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0 };
+      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0, seq: nextSeq(cur.slots) };
       const nleft = simStepFast(cols, rows, nvs, ngs, nslots, nq, cur.left);
-      if (nleft >= total) return true;
+      if (nleft >= total)
+        return withMoves ? { moves: cur.moves.concat({ hx: v.hx, hy: v.hy, dir: v.dir }) } : true;
       const boardedNow = qBefore - nq.length;
       let freeCount = 0;
       for (let i = 0; i < 4; i++) if (!nslots[i]) freeCount++;
@@ -252,6 +274,7 @@ function solvable(cols, rows, vsInit, gsInit, queueInit, total) {
           q: nq,
           left: nleft,
           depth: cur.depth + 1,
+          moves: withMoves ? cur.moves.concat({ hx: v.hx, hy: v.hy, dir: v.dir }) : null,
           score: nleft * 90 + boardedNow * 14 + freeCount * 16 - (cur.depth + 1) * 2,
         });
       }

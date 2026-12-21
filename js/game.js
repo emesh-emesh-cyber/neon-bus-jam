@@ -1,9 +1,11 @@
 /* ---- stav hry ---- */
 async function load(l, opts = {}) {
   const myToken = ++loadGenToken;
-  const forceNew = !!opts.forceNewDesign;
+  const daily = !!opts.daily;
+  const forceNew =
+    !!opts.forceNewDesign || (daily && !(save.designs[l] && save.designs[l].seed === dailySeed()));
   const countAttempt = opts.countAttempt !== false;
-  save.lvl = l;
+  if (!daily) save.lvl = l;
   let shown = false;
   const timer = setTimeout(() => {
     if (myToken === loadGenToken) {
@@ -22,7 +24,7 @@ async function load(l, opts = {}) {
           if (sub) sub.textContent = msg;
         }
       },
-      opts.seed,
+      daily ? dailySeed() : opts.seed,
     );
   } finally {
     clearTimeout(timer);
@@ -49,6 +51,9 @@ async function load(l, opts = {}) {
     shufUsed: 0,
     shufCap: 3,
     bumps: 0,
+    seqCounter: 0,
+    daily,
+    boss: isBossLevel(l),
     play: 0,
     lastSec: -1,
     result: null,
@@ -77,14 +82,15 @@ function hud() {
   const vipTag = S.vipUnlocked ? " · VIP otevřeno" : "";
   const evictTag = S.evictMode ? " · KLIKNI NA AUTO VE STÁNÍ" : "";
   $("info").textContent =
-    `Úr. ${S.l}/${MAXL} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts} · seed ${S.seed != null ? S.seed : "–"} · ⏱ ${fmtTime(S.play)}${cmb}${vipTag}${evictTag}`;
-  $("pv").disabled = S.l <= 1;
-  $("nx").disabled = S.l >= Math.min(save.max, MAXL);
+    `${S.daily ? "📅 Denní výzva" : "Úr. " + S.l + "/" + MAXL}${S.boss ? " · 👑 BOSS" : ""} · vozidel: ${S.total - S.left} · body: ${S.score} (rekord ${best}) · účet: ${save.pts} · seed ${S.seed != null ? S.seed : "–"} · ⏱ ${fmtTime(S.play)}${cmb}${vipTag}${evictTag}`;
+  $("pv").disabled = S.l <= 1 || S.daily;
+  $("nx").disabled = S.l >= Math.min(save.max, MAXL) || S.daily;
   $("sh").textContent = `🔀 Promíchat (${S.shuf}/${S.shufCap})`;
   $("sh").disabled = S.shuf <= 0 || S.state == "won";
   $("ev").textContent = `🚪 Vyklidit (${save.evictTok})`;
   $("ev").className = S.evictMode ? "active" : "";
   $("cb").className = save.cb ? "active" : "";
+  $("dl").textContent = save.dailyDone === dailyKey() ? "📅 Denní ✔" : "📅 Denní";
   $("ev").disabled = (S.state != "play" && S.state != "stuck") || save.evictTok <= 0;
   if ($("hn")) {
     const ok = isHintUnlocked();

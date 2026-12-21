@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id),
   cv = $("c"),
   cx = cv.getContext("2d");
-const COL = ["#ff3b5c", "#3ba7ff", "#3dff8f", "#ffd23b", "#c35bff", "#ff8a3b"],
+const COL = ["#ff3b5c", "#3ba7ff", "#3dff8f", "#fff000", "#c35bff", "#ff6b1a"],
   MAXL = 50;
 const BASE_EVICT = 160,
   BASE_VIP = 260,

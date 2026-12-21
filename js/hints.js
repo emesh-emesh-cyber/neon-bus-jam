@@ -32,7 +32,13 @@ function getLiveSimState() {
     }
     const s = S.slots[i];
     if (!s || s.st == "leave") slotsSim.push(null);
-    else slotsSim.push({ color: s.color, cap: Math.max(1, s.cap - s.boarded), boarded: 0 });
+    else
+      slotsSim.push({
+        color: s.color,
+        cap: Math.max(1, s.cap - s.boarded),
+        boarded: 0,
+        seq: s.seq || 0,
+      });
   }
   const qSim = S.queue.map((p) => p.c);
   for (const p of S.walkers) qSim.unshift(p.c);
@@ -73,6 +79,7 @@ function solveLiveMoves() {
       key += "|G";
       for (let i = 0; i < cur.gs.length; i++) key += cur.gs[i].q.length + ",";
     }
+    key += "|P" + slotOrderKey(cur.slots);
     if (seen.has(key)) continue;
     seen.add(key);
     explored++;
@@ -90,9 +97,9 @@ function solveLiveMoves() {
       const nq = cur.q.slice();
       const qBefore = nq.length;
       const nslots = cur.slots.map((s) =>
-        s ? { color: s.color, cap: s.cap, boarded: s.boarded } : null,
+        s ? { color: s.color, cap: s.cap, boarded: s.boarded, seq: s.seq } : null,
       );
-      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0 };
+      nslots[freeSlot] = { color: v.color, cap: v.cap, boarded: 0, seq: nextSeq(cur.slots) };
       const nleft = simStepFast(S.cols, S.rows, nvs, ngs, nslots, nq, cur.left);
       const boardedNow = qBefore - nq.length;
       const move = {
@@ -226,6 +233,7 @@ function skipStuckLevel() {
   load(S.l + 1, { countAttempt: false });
 }
 function generateNewLayoutForCurrentLevel() {
+  if (S && S.daily) return;
   if (
     S &&
     S.state == "play" &&

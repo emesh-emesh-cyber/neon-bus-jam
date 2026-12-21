@@ -1,12 +1,34 @@
+// Obtížnost rozložení: počet vozidel, garáže, tajná a největší auta, počet barev.
+function difficulty(c) {
+  const sec = c.vs.filter((v) => v.secret).length,
+    big = c.vs.filter((v) => v.len === 4).length,
+    nc = new Set(c.queue.map((q) => q.c)).size;
+  return c.total + 3 * c.gs.length + 2 * sec + 3 * big + 2 * nc;
+}
+// Cílová obtížnost roste s číslem levelu; boss má navíc.
+const targetD = (l) => 13 + 2.6 * (l - 1) + (isBossLevel(l) ? 15 : 0);
+// Vytvoří kandidáty a seřadí je podle blízkosti k cílové obtížnosti levelu.
+function candidatePool(l, seed, n = 120) {
+  const t = targetD(l),
+    pool = [];
+  for (let k = 0; k < n; k++) {
+    const c = buildCandidate(l, seed + k * 104729);
+    pool.push({ c, k, d: Math.abs(difficulty(c) - t) });
+  }
+  pool.sort((a, b) => a.d - b.d || a.k - b.k);
+  return pool.map((p) => p.c);
+}
 function buildCandidate(l, seed) {
   const R = rng(seed),
     rn = (n) => Math.floor(R() * n),
     D = "UDLR";
-  const cols = Math.min(14, 6 + (((l - 1) / 4) | 0)),
-    rows = Math.min(12, 6 + (((l - 1) / 5) | 0)),
+  const boss = isBossLevel(l),
+    bb = boss ? 2 : 0;
+  const cols = Math.min(14 + bb, 6 + (((l - 1) / 4) | 0)),
+    rows = Math.min(12 + bb, 6 + (((l - 1) / 5) | 0)),
     nc = l < 2 ? 3 : l < 4 ? 4 : l < 8 ? 5 : 6;
-  const T = Math.min(100, 6 + Math.floor(l * 1.9)),
-    G = l < 7 ? 0 : Math.min(6, 1 + (((l - 7) / 8) | 0));
+  const T = Math.floor(Math.min(100, 6 + Math.floor(l * 1.9)) * (boss ? 1.25 : 1)),
+    G = l < 7 ? 0 : Math.min(6 + bb, 1 + (((l - 7) / 8) | 0) + bb);
   const hard = new Set(),
     zone = new Set(),
     pth = new Set();
@@ -356,9 +378,10 @@ function buildReverseSolvedLevel(l, seed) {
     const d = instantiateDesign(snap);
     return solvable(d.cols, d.rows, d.vs, d.gs, d.queue, d.total);
   };
+  const pool = candidatePool(l, seed);
   for (const noise of [0.35, 0.15]) {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const cand = buildCandidate(l, seed + attempt * 7919);
+      const cand = pool[attempt];
       const order = findExitOrder(cand);
       if (!order) continue;
       cand.queue = buildQueueFromOrder(cand, order, seed + attempt * 104729, noise);
@@ -367,7 +390,7 @@ function buildReverseSolvedLevel(l, seed) {
     }
   }
   for (let attempt = 0; attempt < 200; attempt++) {
-    const cand = buildCandidate(l, seed + attempt * 7919);
+    const cand = pool[attempt % pool.length];
     const order = findExitOrder(cand);
     if (!order) continue;
     cand.queue = buildQueueFromOrder(cand, order, seed, 0);
@@ -389,12 +412,13 @@ function withSeed(snap, seed) {
 async function createFreshDesign(l, onProgress, seed) {
   if (seed == null) seed = Math.floor(Math.random() * 1e6);
   const baseSeed = l * 7919 + 13 + seed;
+  const pool = candidatePool(l, baseSeed);
   for (let attempt = 0; attempt < (l < 15 ? 12 : 3); attempt++) {
     if (attempt % 3 === 0) {
       if (onProgress) onProgress(`Ověřuji řešitelnost (${attempt + 1}/12)…`);
       await nextTick();
     }
-    const cand = buildCandidate(l, baseSeed + attempt * 104729 + attempt * 7919);
+    const cand = pool[attempt];
     limitRuns(cand.queue, rng(baseSeed + attempt * 31 + 7));
     if (solvable(cand.cols, cand.rows, cand.vs, cand.gs, cand.queue, cand.total))
       return withSeed(snapshotDesign(cand), seed);
