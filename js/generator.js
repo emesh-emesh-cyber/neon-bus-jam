@@ -130,59 +130,47 @@ function buildCandidate(l, seed) {
   }
   return { cols, rows, vs, gs, queue, total: vs.length + gv };
 }
-// Barvy z posledních tří pozic dostávají postupně nižší váhu.
-const RECENT_COLOR_PENALTIES = [0.12, 0.35, 0.65];
-function repeatWeight(color, recent) {
-  const index = recent.indexOf(color);
-  return index < 0 ? 1 : RECENT_COLOR_PENALTIES[index];
+// Fronta se skládá po blocích stejné barvy: běžně 3 až 4 za sebou, vzácně 2, 5 nebo 6.
+function blockLen(R) {
+  const r = R();
+  return r < 0.08 ? 2 : r < 0.45 ? 3 : r < 0.82 ? 4 : r < 0.95 ? 5 : 6;
+}
+// Barva dalšího bloku: nikdy stejná jako předchozí blok a většinou ani jedna z posledních dvou,
+// aby se dvě barvy nestřídaly donekonečna. Váha barvy odpovídá tomu, kolik cestujících zbývá.
+function pickBlockColor(cols, weightOf, hist, R) {
+  let cand = cols.filter((c) => c !== hist[0]);
+  if (!cand.length) cand = cols;
+  const fresh = cand.filter((c) => !hist.includes(c));
+  if (fresh.length && R() < 0.85) cand = fresh;
+  let tot = 0;
+  for (const c of cand) tot += weightOf(c);
+  let r = R() * tot;
+  for (const c of cand) {
+    r -= weightOf(c);
+    if (r < 0) return c;
+  }
+  return cand[cand.length - 1];
 }
 function limitRuns(q, R) {
   const rem = {};
   for (const it of q) rem[it.c] = (rem[it.c] || 0) + 1;
-  const out = [];
-  const recent = [];
-  let last = -1,
-    run = 0,
-    lim = R() < 0.12 ? 3 : 2;
-  for (let n = q.length; n > 0; n--) {
-    let cols = Object.keys(rem).filter((c) => rem[c] > 0);
-    if (run >= lim) {
-      const alt = cols.filter((c) => +c !== last);
-      if (alt.length) cols = alt;
-    }
-    const weight = (c) => rem[c] * repeatWeight(+c, recent);
-    let tot = 0;
-    for (const c of cols) tot += weight(c);
-    let r = R() * tot,
-      pick = cols[cols.length - 1];
-    for (const c of cols) {
-      r -= weight(c);
-      if (r < 0) {
-        pick = c;
-        break;
-      }
-    }
-    // Dominantní barvu zařadíme přednostně jen tehdy, pokud není v posledních třech pozicích.
+  const out = [],
+    hist = [];
+  while (out.length < q.length) {
+    const cols = Object.keys(rem)
+      .map(Number)
+      .filter((c) => rem[c] > 0);
     let all = 0;
     for (const c of cols) all += rem[c];
-    const urgent = cols.find(
-      (c) =>
-        rem[c] > (all - rem[c]) * 1.2 + 1 &&
-        !recent.includes(+c) &&
-        !(+c === last && run >= lim),
-    );
-    if (urgent !== undefined) pick = urgent;
-    pick = +pick;
-    rem[pick]--;
-    out.push({ c: pick });
-    recent.unshift(pick);
-    if (recent.length > 3) recent.pop();
-    if (pick === last) run++;
-    else {
-      last = pick;
-      run = 1;
-      lim = R() < 0.12 ? 3 : 2;
-    }
+    // Barva, které zbývá víc než zbytku fronty dohromady, se zařadí hned (jinak by zůstala na konci).
+    const urgent = cols.find((c) => rem[c] > (all - rem[c]) * 1.2 + 1 && c !== hist[0]);
+    const color = urgent !== undefined ? urgent : pickBlockColor(cols, (c) => rem[c], hist, R);
+    let len = Math.min(blockLen(R), rem[color]);
+    if (rem[color] - len === 1) len++; // osamělý zbytek patří do bloku, ne na vlastní místo
+    for (let k = 0; k < len; k++) out.push({ c: color });
+    rem[color] -= len;
+    hist.unshift(color);
+    if (hist.length > 2) hist.pop();
   }
   q.length = 0;
   for (const it of out) q.push(it);
@@ -248,53 +236,41 @@ function buildQueueFromOrder(cand, order, seed, noise) {
     rem = order.map((v) => v.cap),
     act = [],
     queue = [],
-    recent = [];
-  let next = 0,
-    last = -1,
-    run = 0,
-    lim = R() < 0.12 ? 3 : 2;
+    hist = [];
+  let next = 0;
+  // Aktivní jsou aspoň 3 auta a pokud je to možné i 3 různé barvy (max. 5 aut), jinak by se jen střídaly dvě.
   const fill = () => {
-    while (act.length < 3 && next < order.length) act.push(next++);
+    while (next < order.length) {
+      const distinct = new Set(act.map((i) => order[i].color)).size;
+      if (act.length >= 3 && (distinct >= 3 || act.length >= 5)) break;
+      act.push(next++);
+    }
   };
   fill();
   while (act.length) {
-    let pool = act.filter((i) => rem[i] > 0);
-    if (run >= lim) {
-      const alt = pool.filter((i) => order[i].color !== last);
-      if (alt.length) pool = alt;
-      else if (next < order.length && act.length < 6) {
-        act.push(next++);
-        continue;
+    const pool = act.filter((i) => rem[i] > 0);
+    const cols = [...new Set(pool.map((i) => order[i].color))];
+    // Zbývá jediná barva a ta právě skončila blokem: přidáme další auto, ať se může střídat.
+    if (cols.length === 1 && cols[0] === hist[0] && next < order.length && act.length < 6) {
+      act.push(next++);
+      continue;
+    }
+    const weightOf = (c) => pool.reduce((t, i) => t + (order[i].color === c ? rem[i] : 0), 0);
+    const color = pickBlockColor(cols, weightOf, hist, R);
+    let len = blockLen(R);
+    while (len > 0) {
+      const i = act.find((j) => rem[j] > 0 && order[j].color === color);
+      if (i === undefined) break;
+      queue.push({ c: color });
+      rem[i]--;
+      len--;
+      if (rem[i] <= 0) {
+        act.splice(act.indexOf(i), 1);
+        fill();
       }
     }
-    const wt = (i) =>
-      rem[i] * repeatWeight(order[i].color, recent);
-    let tot = 0;
-    for (const i of pool) tot += wt(i);
-    let r = R() * tot,
-      pick = pool[pool.length - 1];
-    for (const i of pool) {
-      r -= wt(i);
-      if (r < 0) {
-        pick = i;
-        break;
-      }
-    }
-    const c = order[pick].color;
-    queue.push({ c });
-    rem[pick]--;
-    recent.unshift(c);
-    if (recent.length > 3) recent.pop();
-    if (c === last) run++;
-    else {
-      last = c;
-      run = 1;
-      lim = R() < 0.12 ? 3 : 2;
-    }
-    if (rem[pick] <= 0) {
-      act.splice(act.indexOf(pick), 1);
-      fill();
-    }
+    hist.unshift(color);
+    if (hist.length > 2) hist.pop();
   }
   return queue;
 }

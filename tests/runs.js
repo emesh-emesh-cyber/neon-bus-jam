@@ -8,7 +8,9 @@ const { loadGame } = require("./harness");
   const create = g.get("createFreshDesign"),
     REP = +process.argv[3] || 2;
   const hist = {};
-  let total = 0,
+  let blocks = 0,
+    aba = 0,
+    total = 0,
     pax = 0,
     tailLong = 0;
   for (let l = 1; l <= 50; l++)
@@ -23,6 +25,19 @@ const { loadGame } = require("./harness");
         i = j;
       }
       pax += q.length;
+      {
+        const bl = [];
+        for (let i = 0; i < q.length;) {
+          let j = i;
+          while (j < q.length && q[j].c === q[i].c) j++;
+          bl.push(q[i].c);
+          i = j;
+        }
+        for (let i = 2; i < bl.length; i++) {
+          blocks++;
+          if (bl[i] === bl[i - 2]) aba++;
+        }
+      }
     }
   for (const k of Object.keys(hist)
     .map(Number)

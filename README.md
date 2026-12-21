@@ -4,7 +4,7 @@ Neonová logická hra inspirovaná žánrem Parking Jam / Bus Jam. Hráč posíl
 
 Generování levelů a fronty cestujících
 
-Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Při řazení cestujících se potlačuje opakování barev z posledních tří pozic a také dlouhé střídání dvou barev (vzor A-B-A-B). Pokud dostupná vozidla nebo zbývající skladba fronty jiné pořadí neumožňují, opakování zůstává možné. Běžná série stejné barvy má nejvýše dva cestující, výjimečně tři.
+Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Fronta cestujících se skládá po blocích stejné barvy: běžně 3 až 4 za sebou, vzácněji 2, 5 nebo 6. Barva dalšího bloku nikdy není stejná jako předchozí a většinou ani jedna z posledních dvou, takže se dvě barvy nestřídají donekonečna. Na začátku fronty jsou aktivní aspoň tři různé barvy, pokud to vozidla dovolí. Pokud zbývající skladba fronty jiné pořadí neumožňuje (typicky na samém konci), může se barva opakovat nebo střídat.
 
 Ovládání a zkratky
 
@@ -55,6 +55,12 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 ## Historie verzí
 
 Každá verze odpovídá git tagu v repozitáři.
+
+### [v2.3.1](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3.1)
+- Fronta cestujících se skládá po blocích stejné barvy: běžně 3 až 4 za sebou (asi 64 % sérií), vzácněji 2, 5 nebo 6. Střídání dvou barev (A-B-A) kleslo z asi 44 % na 8,5 % a fronta už skoro nikdy nezačíná střídáním dvou barev (1 z 50 levelů, dřív 14).
+- Na začátku fronty jsou aktivní aspoň tři různé barvy aut, pokud to pořadí odjezdů dovolí.
+- Nahrazuje penalizaci barev z posledních tří pozic z předchozích commitů.
+- Stejný seed dává jiný level než ve v2.3, protože se změnilo skládání fronty.
 
 ### [v2.3](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3)
 - Obtížnost roste s číslem levelu: každý level má cílovou obtížnost (počet aut, garáže, tajná a největší auta, počet barev) a generátor vybere z 120 kandidátů ten nejbližší cíli a ověří ho solverem.
