@@ -4,7 +4,7 @@ Neonová logická hra inspirovaná žánrem Parking Jam / Bus Jam. Hráč posíl
 
 Generování levelů a fronty cestujících
 
-Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Při řazení cestujících se potlačuje opakování barev z posledních tří pozic; běžná série má nejvýše dva cestující, výjimečně tři. Pokud dostupná vozidla nebo zbývající skladba fronty střídání neumožňují, opakování zůstává možné.
+Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Při řazení cestujících se potlačuje opakování barev z posledních tří pozic a také dlouhé střídání dvou barev (vzor A-B-A-B). Pokud dostupná vozidla nebo zbývající skladba fronty jiné pořadí neumožňují, opakování zůstává možné. Běžná série stejné barvy má nejvýše dva cestující, výjimečně tři.
 
 Ovládání a zkratky
 
