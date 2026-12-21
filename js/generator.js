@@ -130,12 +130,17 @@ function buildCandidate(l, seed) {
   }
   return { cols, rows, vs, gs, queue, total: vs.length + gv };
 }
-// Stejná barva po sobě je málo pravděpodobná: váha se násobí touto hodnotou.
-const REPEAT_PENALTY = 0.2;
+// Barvy z posledních tří pozic dostávají postupně nižší váhu.
+const RECENT_COLOR_PENALTIES = [0.12, 0.35, 0.65];
+function repeatWeight(color, recent) {
+  const index = recent.indexOf(color);
+  return index < 0 ? 1 : RECENT_COLOR_PENALTIES[index];
+}
 function limitRuns(q, R) {
   const rem = {};
   for (const it of q) rem[it.c] = (rem[it.c] || 0) + 1;
   const out = [];
+  const recent = [];
   let last = -1,
     run = 0,
     lim = R() < 0.12 ? 3 : 2;
@@ -145,28 +150,33 @@ function limitRuns(q, R) {
       const alt = cols.filter((c) => +c !== last);
       if (alt.length) cols = alt;
     }
+    const weight = (c) => rem[c] * repeatWeight(+c, recent);
     let tot = 0;
-    for (const c of cols) tot += rem[c] * (+c === last ? REPEAT_PENALTY : 1);
+    for (const c of cols) tot += weight(c);
     let r = R() * tot,
       pick = cols[cols.length - 1];
     for (const c of cols) {
-      r -= rem[c] * (+c === last ? REPEAT_PENALTY : 1);
+      r -= weight(c);
       if (r < 0) {
         pick = c;
         break;
       }
     }
-    // Pojistka: barva, které zbývá víc než zbytku fronty dohromady, se zařadí hned,
-    // aby na konci fronty nezůstala dlouhá série stejné barvy.
+    // Dominantní barvu zařadíme přednostně jen tehdy, pokud není v posledních třech pozicích.
     let all = 0;
     for (const c of cols) all += rem[c];
     const urgent = cols.find(
-      (c) => rem[c] > (all - rem[c]) * 1.2 + 1 && !(+c === last && run >= lim),
+      (c) =>
+        rem[c] > (all - rem[c]) * 1.2 + 1 &&
+        !recent.includes(+c) &&
+        !(+c === last && run >= lim),
     );
     if (urgent !== undefined) pick = urgent;
     pick = +pick;
     rem[pick]--;
     out.push({ c: pick });
+    recent.unshift(pick);
+    if (recent.length > 3) recent.pop();
     if (pick === last) run++;
     else {
       last = pick;
@@ -237,7 +247,8 @@ function buildQueueFromOrder(cand, order, seed, noise) {
   const R = rng(seed),
     rem = order.map((v) => v.cap),
     act = [],
-    queue = [];
+    queue = [],
+    recent = [];
   let next = 0,
     last = -1,
     run = 0,
@@ -256,7 +267,8 @@ function buildQueueFromOrder(cand, order, seed, noise) {
         continue;
       }
     }
-    const wt = (i) => rem[i] * (order[i].color === last ? REPEAT_PENALTY : 1);
+    const wt = (i) =>
+      rem[i] * repeatWeight(order[i].color, recent);
     let tot = 0;
     for (const i of pool) tot += wt(i);
     let r = R() * tot,
@@ -271,6 +283,8 @@ function buildQueueFromOrder(cand, order, seed, noise) {
     const c = order[pick].color;
     queue.push({ c });
     rem[pick]--;
+    recent.unshift(c);
+    if (recent.length > 3) recent.pop();
     if (c === last) run++;
     else {
       last = c;

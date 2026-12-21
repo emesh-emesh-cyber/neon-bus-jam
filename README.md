@@ -2,6 +2,10 @@ Neon Bus Jam
 
 Neonová logická hra inspirovaná žánrem Parking Jam / Bus Jam. Hráč posílá vozidla z mřížky na parkovací stání, kde nabírají cestující stejné barvy z horního bufferu. Obsahuje 50 úrovní, garáže, tajná vozidla (?), VIP stání, vyklízení stání a obchod s progresivní cenou.
 
+Generování levelů a fronty cestujících
+
+Level je generovaný deterministicky podle seedu. Generátor připraví až 120 kandidátů, vybere rozložení odpovídající cílové obtížnosti a ověřuje jeho řešitelnost solverem. Záložní postup skládá frontu podle pořadí, v jakém mohou vozidla odjet. Při řazení cestujících se potlačuje opakování barev z posledních tří pozic; běžná série má nejvýše dva cestující, výjimečně tři. Pokud dostupná vozidla nebo zbývající skladba fronty střídání neumožňují, opakování zůstává možné.
+
 Ovládání a zkratky
 
 Kliknutí na vozidlo – vyjede po šipce na volné stání (nebo narazí, pokud má zablokovanou cestu).
