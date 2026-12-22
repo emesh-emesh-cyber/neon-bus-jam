@@ -2,6 +2,7 @@ function ov(h) {
   const o = $("ov");
   o.innerHTML = h;
   o.style.display = h ? "flex" : "none";
+  o.style.background = "";
 }
 function openShop() {
   if (!S) return;

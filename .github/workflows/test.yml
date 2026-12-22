@@ -20,5 +20,11 @@ jobs:
         run: node tests/realplay.test.js 2
       - name: Skutečný engine hry (dohrání řešení po snímcích)
         run: node tests/engine.test.js 1,8,10,19,30,40,51
+      - name: Konec hry, písnička a minihra Bus Breakout
+        run: |
+          node tests/music.test.js
+          node tests/ending.test.js
+          node tests/minigame.test.js
+          node tests/breakout.test.js
       - name: Generování a ověření levelů 1-50
         run: node tests/levels.test.js 2

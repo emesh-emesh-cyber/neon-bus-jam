@@ -1,6 +1,16 @@
 /* ---- update ---- */
 function upd(dt) {
   S.t += dt;
+  if (S.fireworks > 0) {
+    S.fireworks -= dt;
+    if (Math.random() < dt * 5)
+      spark(
+        W * (0.1 + Math.random() * 0.8),
+        H * (0.1 + Math.random() * 0.4),
+        COL[Math.floor(Math.random() * 6)],
+        34,
+      );
+  }
   if (S.state == "play" && $("ov").style.display !== "flex") {
     S.play += dt;
     const sec = Math.floor(S.play);

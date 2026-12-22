@@ -24,7 +24,12 @@ async function loadGame(indexPath, fixedTime) {
     ? srcs.map((f) => fs.readFileSync(path.join(dir, f), "utf8"))
     : [html.match(/<script>([\s\S]*)<\/script>/)[1]];
   const ctx = vm.createContext({
-    document: { getElementById: () => dummy(), documentElement: dummy(), fullscreenElement: null },
+    document: {
+      getElementById: () => dummy(),
+      documentElement: dummy(),
+      fullscreenElement: null,
+      body: { classList: { add() {}, remove() {} } },
+    },
     localStorage: { getItem: () => null, setItem() {} },
     devicePixelRatio: 1,
     addEventListener() {},

@@ -171,3 +171,7 @@ button.active {
   color: #9bb0e8;
   font-size: 13px;
 }
+
+body.mg #hud {
+  display: none;
+}

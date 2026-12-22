@@ -25,6 +25,8 @@ let save = {
   records: {},
   stars: {},
   cb: false,
+  finished: false,
+  mini: {},
 };
 try {
   const raw = JSON.parse(localStorage.getItem("nbj") || "{}");
@@ -42,6 +44,8 @@ try {
   if (!save.records || typeof save.records != "object") save.records = {};
   if (!save.stars || typeof save.stars != "object") save.stars = {};
   save.cb = !!save.cb;
+  save.finished = !!save.finished;
+  if (!save.mini || typeof save.mini != "object") save.mini = {};
 } catch (e) {}
 const persist = () => {
   try {

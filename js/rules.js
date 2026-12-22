@@ -159,7 +159,8 @@ function win() {
   [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, "triangle", 0.5, i * 0.13));
   for (let i = 0; i < 60; i++) spark(Math.random() * W, H * 0.3, COL[i % 6], 1);
   hud();
-  showWinOverlay();
+  if (S.l >= MAXL && !S.daily) startEnding();
+  else showWinOverlay();
 }
 function nextL() {
   load(Math.min(MAXL, S.l + 1));

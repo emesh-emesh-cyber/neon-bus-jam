@@ -90,6 +90,7 @@ function hud() {
   $("ev").textContent = `🚪 Vyklidit (${save.evictTok})`;
   $("ev").className = S.evictMode ? "active" : "";
   $("cb").className = save.cb ? "active" : "";
+  $("mini").textContent = miniUnlocked() ? "🕹 Minihra" : "🔒 Minihra";
   $("dl").textContent = save.dailyDone === dailyKey() ? "📅 Denní ✔" : "📅 Denní";
   $("ev").disabled = (S.state != "play" && S.state != "stuck") || save.evictTok <= 0;
   if ($("hn")) {

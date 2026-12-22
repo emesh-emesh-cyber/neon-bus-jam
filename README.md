@@ -56,6 +56,12 @@ Přidány akce Nové rozložení a Přeskočit level ▶ u zablokovaných stavů
 
 Každá verze odpovídá git tagu v repozitáři.
 
+### [v2.4](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.4)
+- Konec hry: po dohrání levelu 50 se zobrazí gratulace se shrnutím (hvězdy celkem, levely na 3 hvězdy, body), ohňostroj a oslavná písnička. Závěr jde zobrazit znovu z menu minihry (**🏆 Závěr hry**).
+- Oslavná písnička je vlastní skladba (C dur, asi 16 sekund) zahraná syntezátorem prohlížeče, takže ji vypne tlačítko zvuku. Je v `js/music.js`.
+- Nová minihra **🕹 Bus Breakout** (tlačítko v horní liště, odemkne se po dohrání hry): Arkanoid pro jednoho, kde cihly jsou auta a garáže z map hry. Aréna se staví z mapy zvoleného levelu (seed, který jsi hrál). Delší auto vydrží víc zásahů, zničená garáž přidá život. Ovládání: myš, prst nebo šipky/A/D pohybují pálkou, klik nebo mezerník vypustí míček, Esc nebo ✕ vrací do hry. Skóre a rekord se ukládají pro každou z 50 arén.
+- Nové testy v `tests/`: písnička (`music.test.js`), závěr hry (`ending.test.js`), napojení minihry (`minigame.test.js`) a fyzika arén (`breakout.test.js`). Běží i na GitHubu.
+
 ### [v2.3.2](https://github.com/emesh-emesh-cyber/neon-bus-jam/releases/tag/v2.3.2)
 - Fronta cestujících má pestřejší a kratší bloky: série 2 až 3 tvoří asi 78 %, čtyřka asi 12 % a delší téměř nejsou. Na vyšších levelech je v prvních 30 cestujících v průměru 4,8 různé barvy (dřív 3) a střídání dvou barev (A-B-A) kleslo z asi 44 % na 13 %. Délka bloků závisí na počtu barev v levelu.
 - Pořadí odjezdů aut z mřížky střídá barvy a aktivní jsou nejvýš 4 auta, takže fronta vždy vede k řešení.

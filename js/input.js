@@ -1,6 +1,7 @@
 /* ---- vstup, klávesové zkratky a smyčka ---- */
 cv.addEventListener("pointerdown", (e) => {
   au();
+  if (MG) return mgPointer(e);
   if (!S || S.state != "play") return;
   const r = cv.getBoundingClientRect(),
     px = e.clientX - r.left,
@@ -58,6 +59,7 @@ $("rs").onclick = () => load(S.l, { daily: S.daily });
 $("ns").onclick = generateNewLayoutForCurrentLevel;
 $("sd").onclick = openSeedDialog;
 $("dl").onclick = openDaily;
+$("mini").onclick = openMinigameMenu;
 $("cb").onclick = () => {
   save.cb = !save.cb;
   persist();
@@ -81,6 +83,7 @@ $("fs").onclick = () => {
 };
 addEventListener("keydown", (e) => {
   if (e.target && e.target.tagName === "INPUT" && e.key !== "Escape") return;
+  if (MG) return mgKey(e);
   const k = e.key.toLowerCase();
   if (k === "r") load(S.l, { daily: S.daily });
   else if (k === "s") shuf();
@@ -111,7 +114,10 @@ let last = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000 || 0);
   last = t;
-  if (S) {
+  if (MG) {
+    mgFrame(dt);
+    mgDraw();
+  } else if (S) {
     upd(dt);
     draw();
   }
